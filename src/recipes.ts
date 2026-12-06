@@ -64,15 +64,24 @@ export const requireEdit = (c: Ctx, r: any) => {
 };
 
 export function saveVersion(
-  c: Ctx, recipeId: number, branchId: number | null, content: Content, note: string, parent2: number | null = null,
+  c: Ctx, recipeId: number, branchId: number | null, content: Content, note: string, parent2: number | null = null, parent1?: number,
 ) {
   if (typeof note !== 'string' || !note.trim()) throw bad('change note required');
   const head = c.db.prepare('SELECT id, n FROM versions WHERE recipe_id = ? AND branch_id IS ? ORDER BY id DESC LIMIT 1')
     .get(recipeId, branchId) as any;
   return Number(c.db.prepare(
     'INSERT INTO versions (recipe_id, branch_id, n, parent1, parent2, author_id, note, created_at, content) VALUES (?,?,?,?,?,?,?,?,?)',
-  ).run(recipeId, branchId, (head?.n ?? 0) + 1, head?.id ?? null, parent2, c.user!.id, note.trim(), new Date().toISOString(), JSON.stringify(content)).lastInsertRowid);
+  ).run(recipeId, branchId, (head?.n ?? 0) + 1, parent1 ?? head?.id ?? null, parent2, c.user!.id, note.trim(), new Date().toISOString(), JSON.stringify(content)).lastInsertRowid);
 }
+
+// Resolves a branch id from the request (absent means the Main line) and checks it belongs to the recipe.
+export const lineOf = (c: Ctx, recipeId: number, raw: unknown, forWrite = false) => {
+  if (raw == null || raw === '') return null;
+  const b = c.db.prepare('SELECT * FROM branches WHERE id = ? AND recipe_id = ?').get(Number(raw), recipeId) as any;
+  if (!b) throw new HttpError(404, 'branch not found');
+  if (forWrite && b.merged) throw new HttpError(409, 'branch is already merged');
+  return b.id as number;
+};
 
 export const headVersion = (c: Ctx, recipeId: number, branchId: number | null = null) =>
   c.db.prepare('SELECT * FROM versions WHERE recipe_id = ? AND branch_id IS ? ORDER BY id DESC LIMIT 1').get(recipeId, branchId) as any;
@@ -103,9 +112,11 @@ export const recipeRoutes: Route[] = [
     })],
   ['GET', /^\/api\/recipes\/(\d+)$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
-    const v = c.db.prepare(VSEL + ' WHERE v.id = ?').get(headVersion(c, r.id).id) as any;
+    const branch = lineOf(c, r.id, c.url.searchParams.get('branch'));
+    const v = c.db.prepare(VSEL + ' WHERE v.id = ?').get(headVersion(c, r.id, branch).id) as any;
     return {
-      id: r.id, ownerId: r.owner_id,
+      id: r.id, branch,
+      branches: c.db.prepare('SELECT id, name, merged FROM branches WHERE recipe_id = ?').all(r.id), ownerId: r.owner_id,
       ownerName: (c.db.prepare('SELECT name FROM users WHERE id = ?').get(r.owner_id) as any).name,
       canEdit: canEdit(c, r), version: versionOut(v, false), content: scaled(c, JSON.parse(v.content)),
     };
@@ -113,12 +124,12 @@ export const recipeRoutes: Route[] = [
   ['PUT', /^\/api\/recipes\/(\d+)$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     requireEdit(c, r);
-    const id = saveVersion(c, r.id, null, normalize(c.body.content), c.body.note);
+    const id = saveVersion(c, r.id, lineOf(c, r.id, c.body.branch, true), normalize(c.body.content), c.body.note);
     return { versionId: id };
   }],
   ['GET', /^\/api\/recipes\/(\d+)\/versions$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
-    return c.db.prepare(VSEL + ' WHERE v.recipe_id = ? AND v.branch_id IS NULL ORDER BY v.id DESC').all(r.id).map((v: any) => versionOut(v, false));
+    return c.db.prepare(VSEL + ' WHERE v.recipe_id = ? AND v.branch_id IS ? ORDER BY v.id DESC').all(r.id, lineOf(c, r.id, c.url.searchParams.get('branch'))).map((v: any) => versionOut(v, false));
   }],
   ['GET', /^\/api\/recipes\/(\d+)\/versions\/(\d+)$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
@@ -129,7 +140,7 @@ export const recipeRoutes: Route[] = [
   ['POST', /^\/api\/recipes\/(\d+)\/restore$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     requireEdit(c, r);
-    const id = saveVersion(c, r.id, null, contentOf(c, r.id, c.body.versionId), c.body.note);
+    const id = saveVersion(c, r.id, lineOf(c, r.id, c.body.branch, true), contentOf(c, r.id, c.body.versionId), c.body.note);
     return { versionId: id };
   }],
   ['GET', /^\/api\/recipes\/(\d+)\/compare$/, (c) => {
@@ -154,5 +165,21 @@ export const recipeRoutes: Route[] = [
     for (const t of ['versions', 'branches', 'contributors', 'tags']) c.db.prepare(`DELETE FROM ${t} WHERE recipe_id = ?`).run(r.id);
     c.db.prepare('UPDATE recipes SET original_id = NULL, original_deleted = 1 WHERE original_id = ?').run(r.id);
     c.db.prepare('DELETE FROM recipes WHERE id = ?').run(r.id);
+  }],
+  ['POST', /^\/api\/recipes\/(\d+)\/branches$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    requireEdit(c, r);
+    if (typeof c.body.name !== 'string' || !c.body.name.trim()) throw bad('branch name required');
+    const main = headVersion(c, r.id);
+    const id = Number(c.db.prepare('INSERT INTO branches (recipe_id, name, base_version_id) VALUES (?, ?, ?)').run(r.id, c.body.name.trim(), main.id).lastInsertRowid);
+    saveVersion(c, r.id, id, JSON.parse(main.content), 'Branch started', null, main.id);
+    return { id, __status: 201 };
+  }],
+  ['DELETE', /^\/api\/recipes\/(\d+)\/branches\/(\d+)$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    requireEdit(c, r);
+    const id = lineOf(c, r.id, c.params[1], true)!;
+    c.db.prepare('DELETE FROM versions WHERE branch_id = ?').run(id);
+    c.db.prepare('DELETE FROM branches WHERE id = ?').run(id);
   }],
 ];
