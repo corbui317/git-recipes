@@ -20,8 +20,8 @@ _Avoid_: Commit message, comment
 One line of a **Recipe**'s ingredient list: an item and its amount.
 
 **Servings**:
-How many portions a **Recipe** makes.
-_Avoid_: Serve time, yield
+How many portions a **Recipe** makes, as a number. A **Cook** can scale a **Recipe** to different **Servings**, which adjusts **Ingredient** amounts.
+_Avoid_: Serve time, yield, serving size
 
 **Notes**:
 Optional free text on a **Recipe** for tips and substitutions.
@@ -47,9 +47,32 @@ _Avoid_: Collaborator, editor
 ## Lines of history
 
 **Fork**:
-A new **Recipe** copied from another, owned by the **Cook** who forked it and remembering where it came from. The way to make your own variation of someone else's **Recipe**.
+A new **Recipe** copied from another, owned by the **Cook** who forked it and staying connected to its **Original**. The way to make your own variation of someone else's **Recipe**.
 _Avoid_: Copy, clone, remix
 
 **Branch**:
 A side line of **Versions** inside one **Recipe**, for testing a change before it becomes the real thing. Only the **Owner** or a **Contributor** can make one.
 _Avoid_: Draft, experiment
+
+**Original**:
+The **Recipe** a **Fork** was copied from.
+_Avoid_: Parent, upstream, source
+
+**Main line**:
+A **Recipe**'s own line of **Versions**: what a **Cook** sees as the recipe when no **Branch** is chosen.
+_Avoid_: Main, master, trunk
+
+**Merge**:
+Bringing a finished **Branch** into the **Main line**, saved as one new **Version** with a **Change note**. A **Branch** that isn't merged is thrown away.
+
+**Pull**:
+Bringing new **Versions** of an **Original** into a **Fork**, saved as a new **Version** of the **Fork**.
+_Avoid_: Sync, update, rebase
+
+**Restore**:
+Saving an older **Version**'s contents as a new **Version** on top. History is never rewritten.
+_Avoid_: Revert, rollback, undo
+
+**Comparison**:
+A side-by-side view of what changed between any two **Versions**: **Ingredients**, **Steps**, times, **Servings** and **Notes**.
+_Avoid_: Diff
