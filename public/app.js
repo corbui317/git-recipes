@@ -43,7 +43,7 @@ let me;
 async function home() {
   try { me = await api('GET', '/me'); } catch { return loginView(); }
   const h = location.hash.slice(1);
-  if (h.startsWith('recipe/')) return recipeView(h.split('/')[1], new URLSearchParams(h.split('?')[1] || ''));
+  if (h.startsWith('recipe/')) return recipeView(h.split('/')[1].split('?')[0], new URLSearchParams(h.split('?')[1] || ''));
   if (h === 'new') return editView(null);
   if (h === 'admin' && me.role === 'admin') return adminView();
   return listView();
