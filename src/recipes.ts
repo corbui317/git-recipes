@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { HttpError, type Ctx, type Route } from './app.ts';
-import { compare } from './merge.ts';
+import { compare, merge, apply, type Choices, type MergeResult } from './merge.ts';
 
 export type Ingredient = { id: string; item: string; qty: number | null; unit: string | null; text: string | null };
 export type Step = { id: string; text: string };
@@ -81,6 +81,16 @@ export const lineOf = (c: Ctx, recipeId: number, raw: unknown, forWrite = false)
   if (!b) throw new HttpError(404, 'branch not found');
   if (forWrite && b.merged) throw new HttpError(409, 'branch is already merged');
   return b.id as number;
+};
+
+// Runs the shared three-way merge; unresolved Conflicts answer 409 and name each one.
+export const finishMerge = (c: Ctx, result: MergeResult, choices: Choices | undefined) => {
+  try {
+    return apply(result, choices);
+  } catch (e: any) {
+    if (!e.unresolved) throw e;
+    throw new HttpError(409, 'unresolved conflicts', { conflicts: e.unresolved });
+  }
 };
 
 export const headVersion = (c: Ctx, recipeId: number, branchId: number | null = null) =>
@@ -182,4 +192,26 @@ export const recipeRoutes: Route[] = [
     c.db.prepare('DELETE FROM versions WHERE branch_id = ?').run(id);
     c.db.prepare('DELETE FROM branches WHERE id = ?').run(id);
   }],
+  ['GET', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => {
+    const { result } = mergeInputs(c);
+    return { changes: result.changes, conflicts: result.conflicts };
+  }],
+  ['POST', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => {
+    const { r, bid, tip, main, base, result } = mergeInputs(c);
+    const content = JSON.stringify(main) === JSON.stringify(base) ? result.theirs : finishMerge(c, result, c.body.choices);
+    const id = saveVersion(c, r.id, null, content, c.body.note, tip);
+    c.db.prepare('UPDATE branches SET merged = 1 WHERE id = ?').run(bid);
+    return { versionId: id };
+  }],
 ];
+
+function mergeInputs(c: Ctx) {
+  const r = loadRecipe(c, c.params[0]);
+  requireEdit(c, r);
+  const bid = lineOf(c, r.id, c.params[1], true)!;
+  const b = c.db.prepare('SELECT base_version_id FROM branches WHERE id = ?').get(bid) as any;
+  const tipV = headVersion(c, r.id, bid);
+  const main = JSON.parse(headVersion(c, r.id).content) as Content;
+  const base = contentOf(c, r.id, b.base_version_id);
+  return { r, bid, tip: tipV.id as number, main, base, result: merge(base, main, JSON.parse(tipV.content)) };
+}
