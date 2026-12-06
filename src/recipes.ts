@@ -20,14 +20,22 @@ const minutes = (v: unknown, f: string) => {
 export function normalize(c: any): Content {
   if (!c || typeof c.title !== 'string' || !c.title.trim()) throw bad('title required');
   if (typeof c.servings !== 'number' || !(c.servings > 0)) throw bad('servings must be a positive number');
+  const ids = new Set<string>();
+  // Ids are the identity Comparison and Merge key on, so each must be a unique string.
+  const idOf = (x: any) => {
+    if (x.id != null && (typeof x.id !== 'string' || ids.has(x.id))) throw bad('ingredient and step ids must be unique strings');
+    const id: string = x.id ?? randomUUID().slice(0, 8);
+    ids.add(id);
+    return id;
+  };
   const ingredients = (c.ingredients ?? []).map((i: any): Ingredient => {
     if (!i || typeof i.item !== 'string' || !i.item.trim()) throw bad('ingredient item required');
     if (i.qty != null && typeof i.qty !== 'number') throw bad('ingredient qty must be a number');
-    return { id: i.id ?? randomUUID().slice(0, 8), item: i.item, qty: i.qty ?? null, unit: i.qty == null ? null : i.unit ?? null, text: i.qty == null ? i.text ?? null : null };
+    return { id: idOf(i), item: i.item, qty: i.qty ?? null, unit: i.qty == null ? null : i.unit ?? null, text: i.qty == null ? i.text ?? null : null };
   });
   const steps = (c.steps ?? []).map((s: any): Step => {
     if (!s || typeof s.text !== 'string' || !s.text.trim()) throw bad('step text required');
-    return { id: s.id ?? randomUUID().slice(0, 8), text: s.text };
+    return { id: idOf(s), text: s.text };
   });
   return {
     title: c.title.trim(), ingredients, steps,
@@ -223,9 +231,8 @@ export const recipeRoutes: Route[] = [
     return { changes: result.changes, conflicts: result.conflicts };
   }],
   ['POST', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => {
-    const { r, bid, tip, main, base, result } = mergeInputs(c);
-    const content = JSON.stringify(main) === JSON.stringify(base) ? result.theirs : finishMerge(c, result, c.body.choices);
-    const id = saveVersion(c, r.id, null, content, c.body.note, tip);
+    const { r, bid, tip, result } = mergeInputs(c);
+      const id = saveVersion(c, r.id, null, finishMerge(c, result, c.body.choices), c.body.note, tip);
     c.db.prepare('UPDATE branches SET merged = 1 WHERE id = ?').run(bid);
     return { versionId: id };
   }],
@@ -290,7 +297,7 @@ function mergeInputs(c: Ctx) {
   const tipV = headVersion(c, r.id, bid);
   const main = JSON.parse(headVersion(c, r.id).content) as Content;
   const base = contentOf(c, r.id, b.base_version_id);
-  return { r, bid, tip: tipV.id as number, main, base, result: merge(base, main, JSON.parse(tipV.content)) };
+  return { r, bid, tip: tipV.id as number, result: merge(base, main, JSON.parse(tipV.content)) };
 }
 
 // Changes flow only Original -> Fork: base is the Original Version the Fork is caught up to.
