@@ -19,6 +19,37 @@ _Avoid_: Commit message, comment
 **Ingredient**:
 One line of a **Recipe**'s ingredient list: an item and its amount.
 
+**Servings**:
+How many portions a **Recipe** makes.
+_Avoid_: Serve time, yield
+
+**Notes**:
+Optional free text on a **Recipe** for tips and substitutions.
+
 **Step**:
 One numbered instruction in a **Recipe**'s method.
 _Avoid_: Direction, instruction
+
+## People
+
+**Cook**:
+A person with an account on a Git Recipes server. Every **Cook** can see every **Recipe** on it.
+_Avoid_: User, member, chef
+
+**Owner**:
+The **Cook** who created a **Recipe** (or its **Fork**) and controls who may change it.
+_Avoid_: Author, creator
+
+**Contributor**:
+A **Cook** the **Owner** has given permission to change a **Recipe**.
+_Avoid_: Collaborator, editor
+
+## Lines of history
+
+**Fork**:
+A new **Recipe** copied from another, owned by the **Cook** who forked it and remembering where it came from. The way to make your own variation of someone else's **Recipe**.
+_Avoid_: Copy, clone, remix
+
+**Branch**:
+A side line of **Versions** inside one **Recipe**, for testing a change before it becomes the real thing. Only the **Owner** or a **Contributor** can make one.
+_Avoid_: Draft, experiment
