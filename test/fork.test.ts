@@ -36,3 +36,9 @@ test('changes to the Fork do not affect the Original', async () => {
   assert.equal(orig.version.n, 1);
   assert.equal((await ann.put('/api/recipes/' + fid, { content: pancakes(), note: 'x' })).status, 403);
 });
+
+test('a POST with no body works, as the browser sends Fork and Log out', async () => {
+  const { admin } = await adminClient();
+  const { body: { id } } = await admin.post('/api/recipes', pancakes());
+  assert.equal((await admin.req('POST', `/api/recipes/${id}/fork`)).status, 201);
+});

@@ -56,8 +56,8 @@ export function createApp(dbPath: string) {
 
   async function fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/app.js'))
-      return new Response(pub(url.pathname === '/' ? 'index.html' : 'app.js'), {
+    if (req.method === 'GET' && ['/', '/app.js', '/ids.js'].includes(url.pathname))
+      return new Response(pub(url.pathname === '/' ? 'index.html' : url.pathname.slice(1)), {
         headers: { 'content-type': url.pathname === '/' ? 'text/html' : 'text/javascript' },
       });
     const cookies: string[] = [];
@@ -76,7 +76,8 @@ export function createApp(dbPath: string) {
       if (!user && !route[3]) throw new HttpError(401, 'login required');
       let body: any = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') {
-        try { body = await req.json(); } catch { throw new HttpError(400, 'invalid JSON'); }
+        const text = await req.text();
+        try { body = text ? JSON.parse(text) : {}; } catch { throw new HttpError(400, 'invalid JSON'); }
       }
       const out = route[2]({ db, req, url, params, body, user, setCookie: (v) => cookies.push(v) });
       const { __status, ...data } = (out ?? { ok: true }) as any;

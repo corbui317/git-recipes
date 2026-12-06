@@ -162,7 +162,8 @@ export const recipeRoutes: Route[] = [
       ownerName: (c.db.prepare('SELECT name FROM users WHERE id = ?').get(r.owner_id) as any).name,
       category: c.db.prepare('SELECT id, name FROM categories WHERE id = ?').get(r.category_id) ?? null,
       tags: (c.db.prepare('SELECT tag FROM tags WHERE recipe_id = ? ORDER BY tag').all(r.id) as any[]).map((t) => t.tag),
-      fork: forkInfo(c, r), canEdit: canEdit(c, r), version: versionOut(v, false), content: scaled(c, JSON.parse(v.content)),
+      contributors: c.db.prepare('SELECT u.id, u.name FROM contributors k JOIN users u ON u.id = k.user_id WHERE k.recipe_id = ? AND u.removed = 0 ORDER BY u.name').all(r.id),
+      fork: forkInfo(c, r), canEdit: canEdit(c, r), canManage: c.user!.role === 'admin' || r.owner_id === c.user!.id, version: versionOut(v, false), content: scaled(c, JSON.parse(v.content)),
     };
   }],
   ['PUT', /^\/api\/recipes\/(\d+)$/, (c) => {
@@ -260,6 +261,7 @@ export const recipeRoutes: Route[] = [
     requireEdit(c, r);
     const { categoryId, tags } = c.body;
     if (categoryId !== undefined) {
+      if (categoryId !== null && typeof categoryId !== 'number') throw bad('categoryId must be a number or null');
       if (categoryId !== null && !c.db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)) throw new HttpError(404, 'category not found');
       c.db.prepare('UPDATE recipes SET category_id = ? WHERE id = ?').run(categoryId, r.id);
     }
