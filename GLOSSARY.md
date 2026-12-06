@@ -83,3 +83,15 @@ _Avoid_: Revert, rollback, undo
 **Comparison**:
 A side-by-side view of what changed between any two **Versions**: **Ingredients**, **Steps**, times, **Servings** and **Notes**.
 _Avoid_: Diff
+
+## Labels
+
+**Category**:
+The one group a **Recipe** belongs to, picked from a list the **Admin** keeps (Breakfast, Dinner, Dessert).
+_Avoid_: Type, section, course
+
+**Tag**:
+A free-form label on a **Recipe**; it can have any number. Set by the **Owner**, a **Contributor** or the **Admin**.
+_Avoid_: Keyword, label
+
+**Category** and **Tags** sit outside history: changing them saves no **Version**, and a **Fork** copies them once without **Pulling** later changes.
