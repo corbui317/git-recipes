@@ -44,3 +44,26 @@ export async function adminClient(t = setup()) {
   await admin.post('/api/signup', { name: 'admin', password: 'pw' });
   return { t, admin };
 }
+
+export const pancakes = () => ({
+  title: 'Pancakes',
+  ingredients: [
+    { item: 'flour', qty: 200, unit: 'g' },
+    { item: 'butter', qty: 2, unit: 'tbsp' },
+    { item: 'salt', text: 'a pinch' },
+  ],
+  steps: [{ text: 'Mix' }, { text: 'Fry' }],
+  prepMinutes: 10,
+  cookMinutes: 15,
+  servings: 4,
+  notes: 'Use oat milk if needed',
+});
+
+export async function cookClient(t: any, admin: any, name: string) {
+  const { body } = await admin.post('/api/invites');
+  const c = t.client();
+  const r = await c.post('/api/signup', { name, password: 'pw', invite: body.token });
+  c.id = r.body.id;
+  return c;
+}
+
