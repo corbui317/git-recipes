@@ -93,6 +93,20 @@ export const finishMerge = (c: Ctx, result: MergeResult, choices: Choices | unde
   }
 };
 
+// What a Fork shows about its Original, or null for a Recipe that is not a Fork.
+const forkInfo = (c: Ctx, r: any) => {
+  if (!r.original_id && !r.original_deleted) return null;
+  if (r.original_deleted) return { originalDeleted: true };
+  const orig = loadRecipe(c, r.original_id);
+  const pulled = c.db.prepare('SELECT n FROM versions WHERE id = ?').get(r.pulled_version_id) as any;
+  return {
+    originalDeleted: false, originalId: orig.id,
+    originalTitle: (JSON.parse(headVersion(c, orig.id).content) as Content).title,
+    versionN: pulled.n,
+    newVersions: (c.db.prepare('SELECT COUNT(*) n FROM versions WHERE recipe_id = ? AND branch_id IS NULL AND id > ?').get(orig.id, r.pulled_version_id) as any).n,
+  };
+};
+
 export const headVersion = (c: Ctx, recipeId: number, branchId: number | null = null) =>
   c.db.prepare('SELECT * FROM versions WHERE recipe_id = ? AND branch_id IS ? ORDER BY id DESC LIMIT 1').get(recipeId, branchId) as any;
 
@@ -128,7 +142,7 @@ export const recipeRoutes: Route[] = [
       id: r.id, branch,
       branches: c.db.prepare('SELECT id, name, merged FROM branches WHERE recipe_id = ?').all(r.id), ownerId: r.owner_id,
       ownerName: (c.db.prepare('SELECT name FROM users WHERE id = ?').get(r.owner_id) as any).name,
-      canEdit: canEdit(c, r), version: versionOut(v, false), content: scaled(c, JSON.parse(v.content)),
+      fork: forkInfo(c, r), canEdit: canEdit(c, r), version: versionOut(v, false), content: scaled(c, JSON.parse(v.content)),
     };
   }],
   ['PUT', /^\/api\/recipes\/(\d+)$/, (c) => {
@@ -202,6 +216,15 @@ export const recipeRoutes: Route[] = [
     const id = saveVersion(c, r.id, null, content, c.body.note, tip);
     c.db.prepare('UPDATE branches SET merged = 1 WHERE id = ?').run(bid);
     return { versionId: id };
+  }],
+  ['POST', /^\/api\/recipes\/(\d+)\/fork$/, (c) => {
+    const orig = loadRecipe(c, c.params[0]);
+    const head = headVersion(c, orig.id);
+    const id = Number(c.db.prepare('INSERT INTO recipes (owner_id, category_id, original_id, pulled_version_id) VALUES (?,?,?,?)')
+      .run(c.user!.id, orig.category_id, orig.id, head.id).lastInsertRowid);
+    c.db.prepare('INSERT INTO tags (recipe_id, tag) SELECT ?, tag FROM tags WHERE recipe_id = ?').run(id, orig.id);
+    saveVersion(c, id, null, JSON.parse(head.content), `Forked from version ${head.n}`);
+    return { id, __status: 201 };
   }],
 ];
 
