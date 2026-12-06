@@ -56,6 +56,9 @@ export const loadRecipe = (c: Ctx, id: string | number) => {
 export const canEdit = (c: Ctx, r: any) =>
   c.user!.role === 'admin' || r.owner_id === c.user!.id ||
   !!c.db.prepare('SELECT 1 FROM contributors WHERE recipe_id = ? AND user_id = ?').get(r.id, c.user!.id);
+export const requireOwner = (c: Ctx, r: any) => {
+  if (c.user!.role !== 'admin' && r.owner_id !== c.user!.id) throw new HttpError(403, 'only the Owner can do this');
+};
 export const requireEdit = (c: Ctx, r: any) => {
   if (!canEdit(c, r)) throw new HttpError(403, 'only the Owner or a Contributor can do this');
 };
@@ -133,5 +136,23 @@ export const recipeRoutes: Route[] = [
     const r = loadRecipe(c, c.params[0]);
     const q = c.url.searchParams;
     return { changes: compare(contentOf(c, r.id, q.get('from')), contentOf(c, r.id, q.get('to'))) };
+  }],
+  ['PUT', /^\/api\/recipes\/(\d+)\/contributors\/(\d+)$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    requireOwner(c, r);
+    if (!c.db.prepare('SELECT 1 FROM users WHERE id = ? AND removed = 0').get(Number(c.params[1]))) throw new HttpError(404, 'cook not found');
+    c.db.prepare('INSERT OR IGNORE INTO contributors (recipe_id, user_id) VALUES (?, ?)').run(r.id, Number(c.params[1]));
+  }],
+  ['DELETE', /^\/api\/recipes\/(\d+)\/contributors\/(\d+)$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    requireOwner(c, r);
+    c.db.prepare('DELETE FROM contributors WHERE recipe_id = ? AND user_id = ?').run(r.id, Number(c.params[1]));
+  }],
+  ['DELETE', /^\/api\/recipes\/(\d+)$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    requireOwner(c, r);
+    for (const t of ['versions', 'branches', 'contributors', 'tags']) c.db.prepare(`DELETE FROM ${t} WHERE recipe_id = ?`).run(r.id);
+    c.db.prepare('UPDATE recipes SET original_id = NULL, original_deleted = 1 WHERE original_id = ?').run(r.id);
+    c.db.prepare('DELETE FROM recipes WHERE id = ?').run(r.id);
   }],
 ];
