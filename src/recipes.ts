@@ -226,6 +226,16 @@ export const recipeRoutes: Route[] = [
     saveVersion(c, id, null, JSON.parse(head.content), `Forked from version ${head.n}`);
     return { id, __status: 201 };
   }],
+  ['GET', /^\/api\/recipes\/(\d+)\/pull$/, (c) => {
+    const { result } = pullInputs(c);
+    return { changes: result.changes, conflicts: result.conflicts };
+  }],
+  ['POST', /^\/api\/recipes\/(\d+)\/pull$/, (c) => {
+    const { r, origHead, result } = pullInputs(c);
+    const id = saveVersion(c, r.id, null, finishMerge(c, result, c.body.choices), c.body.note, origHead.id);
+    c.db.prepare('UPDATE recipes SET pulled_version_id = ? WHERE id = ?').run(origHead.id, r.id);
+    return { versionId: id };
+  }],
 ];
 
 function mergeInputs(c: Ctx) {
@@ -237,4 +247,15 @@ function mergeInputs(c: Ctx) {
   const main = JSON.parse(headVersion(c, r.id).content) as Content;
   const base = contentOf(c, r.id, b.base_version_id);
   return { r, bid, tip: tipV.id as number, main, base, result: merge(base, main, JSON.parse(tipV.content)) };
+}
+
+// Changes flow only Original -> Fork: base is the Original Version the Fork is caught up to.
+function pullInputs(c: Ctx) {
+  const r = loadRecipe(c, c.params[0]);
+  requireEdit(c, r);
+  if (!r.original_id) throw new HttpError(409, r.original_deleted ? 'original deleted' : 'not a fork');
+  const origHead = headVersion(c, r.original_id);
+  if (origHead.id === r.pulled_version_id) throw new HttpError(409, 'nothing new to pull');
+  const base = contentOf(c, r.original_id, r.pulled_version_id);
+  return { r, origHead, result: merge(base, JSON.parse(headVersion(c, r.id).content), JSON.parse(origHead.content)) };
 }
