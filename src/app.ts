@@ -79,7 +79,8 @@ export function createApp(dbPath: string) {
         try { body = await req.json(); } catch { throw new HttpError(400, 'invalid JSON'); }
       }
       const out = route[2]({ db, req, url, params, body, user, setCookie: (v) => cookies.push(v) });
-      const res = out instanceof Response ? out : Response.json(out ?? { ok: true }, { status: (out as any)?.__status });
+      const { __status, ...data } = (out ?? { ok: true }) as any;
+      const res = out instanceof Response ? out : Response.json(Array.isArray(out) ? out : data, { status: __status });
       cookies.forEach((v) => res.headers.append('set-cookie', v));
       return res;
     } catch (e) {
