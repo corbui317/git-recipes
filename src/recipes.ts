@@ -36,6 +36,18 @@ export function normalize(c: any): Content {
   };
 }
 
+// Scaling is a view: numbers are multiplied, word amounts stay as written.
+const scale = (c: Content, servings: number): Content => ({
+  ...c, servings,
+  ingredients: c.ingredients.map((i) => (i.qty == null ? i : { ...i, qty: Math.round((i.qty * servings / c.servings) * 100) / 100 })),
+});
+const scaled = (c: Ctx, content: Content) => {
+  const q = c.url.searchParams.get('servings');
+  if (q == null) return content;
+  if (!(Number(q) > 0)) throw bad('servings must be a positive number');
+  return scale(content, Number(q));
+};
+
 export const loadRecipe = (c: Ctx, id: string | number) => {
   const r = c.db.prepare('SELECT * FROM recipes WHERE id = ?').get(Number(id)) as any;
   if (!r) throw new HttpError(404, 'recipe not found');
@@ -92,7 +104,7 @@ export const recipeRoutes: Route[] = [
     return {
       id: r.id, ownerId: r.owner_id,
       ownerName: (c.db.prepare('SELECT name FROM users WHERE id = ?').get(r.owner_id) as any).name,
-      canEdit: canEdit(c, r), version: versionOut(v, false), content: JSON.parse(v.content),
+      canEdit: canEdit(c, r), version: versionOut(v, false), content: scaled(c, JSON.parse(v.content)),
     };
   }],
   ['PUT', /^\/api\/recipes\/(\d+)$/, (c) => {
@@ -109,7 +121,13 @@ export const recipeRoutes: Route[] = [
     const r = loadRecipe(c, c.params[0]);
     const v = c.db.prepare(VSEL + ' WHERE v.id = ? AND v.recipe_id = ?').get(Number(c.params[1]), r.id);
     if (!v) throw new HttpError(404, 'version not found');
-    return versionOut(v);
+    return { ...versionOut(v), content: scaled(c, JSON.parse((v as any).content)) };
+  }],
+  ['POST', /^\/api\/recipes\/(\d+)\/restore$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    requireEdit(c, r);
+    const id = saveVersion(c, r.id, null, contentOf(c, r.id, c.body.versionId), c.body.note);
+    return { versionId: id };
   }],
   ['GET', /^\/api\/recipes\/(\d+)\/compare$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
