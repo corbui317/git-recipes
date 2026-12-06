@@ -37,7 +37,7 @@ A person with an account on a Git Recipes server. Every **Cook** can see every *
 _Avoid_: User, member, chef
 
 **Admin**:
-The first **Cook** to sign up on a fresh server. Invites every other **Cook**; nobody can sign up on their own.
+The first **Cook** to sign up on a fresh server. Invites and removes every other **Cook** (nobody can sign up on their own) and can manage, or delete, any **Recipe**.
 _Avoid_: Superuser, root
 
 **Owner**:
