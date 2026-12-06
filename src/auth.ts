@@ -1,0 +1,51 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { HttpError, type Ctx, type Route } from './app.ts';
+
+const hash = (pw: string) => {
+  const salt = randomBytes(16).toString('hex');
+  return salt + ':' + scryptSync(pw, salt, 32).toString('hex');
+};
+const check = (pw: string, stored: string) => {
+  const [salt, h] = stored.split(':');
+  return timingSafeEqual(scryptSync(pw, salt, 32), Buffer.from(h, 'hex'));
+};
+
+function startSession({ db, setCookie }: Ctx, userId: number) {
+  const token = randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
+  setCookie(`sid=${token}; Path=/; HttpOnly; SameSite=Lax`);
+}
+
+export const requireAdmin = (c: Ctx) => {
+  if (c.user!.role !== 'admin') throw new HttpError(403, 'admin only');
+};
+
+export const authRoutes: Route[] = [
+  ['POST', /^\/api\/signup$/, (c) => {
+    const { name, password, invite } = c.body;
+    if (!name || !password) throw new HttpError(400, 'name and password required');
+    const first = (c.db.prepare('SELECT COUNT(*) n FROM users').get() as any).n === 0;
+    if (!first) {
+      const inv = invite && c.db.prepare('SELECT * FROM invites WHERE token = ? AND used_by IS NULL').get(invite);
+      if (!inv) throw new HttpError(403, 'signup is closed: an invite is required');
+    }
+    if (c.db.prepare('SELECT 1 FROM users WHERE name = ?').get(name)) throw new HttpError(409, 'name taken');
+    const role = first ? 'admin' : 'cook';
+    const id = Number(c.db.prepare('INSERT INTO users (name, password, role) VALUES (?, ?, ?)').run(name, hash(password), role).lastInsertRowid);
+    if (!first) c.db.prepare('UPDATE invites SET used_by = ? WHERE token = ?').run(id, invite);
+    startSession(c, id);
+    return { id, name, role, __status: 201 };
+  }, true],
+  ['POST', /^\/api\/login$/, (c) => {
+    const u = c.db.prepare('SELECT * FROM users WHERE name = ? AND removed = 0').get(c.body.name) as any;
+    if (!u || !c.body.password || !check(c.body.password, u.password)) throw new HttpError(401, 'wrong name or password');
+    startSession(c, u.id);
+    return { id: u.id, name: u.name, role: u.role };
+  }, true],
+  ['POST', /^\/api\/logout$/, (c) => {
+    const token = /(?:^|; )sid=([^;]*)/.exec(c.req.headers.get('cookie') ?? '')?.[1];
+    if (token) c.db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    c.setCookie('sid=; Path=/; Max-Age=0');
+  }, true],
+  ['GET', /^\/api\/me$/, (c) => c.user],
+];
