@@ -129,11 +129,21 @@ export const recipeRoutes: Route[] = [
     saveVersion(c, id, null, content, 'First version');
     return { id, __status: 201 };
   }],
-  ['GET', /^\/api\/recipes$/, (c) =>
-    c.db.prepare('SELECT id FROM recipes ORDER BY id').all().map((r: any) => {
+  ['GET', /^\/api\/recipes$/, (c) => {
+    const q = c.url.searchParams;
+    const lc = (x: string | null) => (x ?? '').toLowerCase();
+    // shortcut: filters in JS over each latest Main line Version, move to SQL (FTS) when the cookbook outgrows a household.
+    return c.db.prepare('SELECT id, category_id FROM recipes ORDER BY id').all().flatMap((r: any) => {
       const content = JSON.parse(headVersion(c, r.id).content) as Content;
-      return { id: r.id, title: content.title };
-    })],
+      const tags = (c.db.prepare('SELECT tag FROM tags WHERE recipe_id = ? ORDER BY tag').all(r.id) as any[]).map((t) => t.tag);
+      const ing = lc(q.get('ingredient'));
+      if (!content.title.toLowerCase().includes(lc(q.get('q')))) return [];
+      if (ing && !content.ingredients.some((i) => i.item.toLowerCase().includes(ing))) return [];
+      if (q.get('category') && String(r.category_id) !== q.get('category')) return [];
+      if (q.get('tag') && !tags.includes(q.get('tag')!)) return [];
+      return [{ id: r.id, title: content.title, categoryId: r.category_id, tags }];
+    });
+  }],
   ['GET', /^\/api\/recipes\/(\d+)$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     const branch = lineOf(c, r.id, c.url.searchParams.get('branch'));
@@ -142,6 +152,8 @@ export const recipeRoutes: Route[] = [
       id: r.id, branch,
       branches: c.db.prepare('SELECT id, name, merged FROM branches WHERE recipe_id = ?').all(r.id), ownerId: r.owner_id,
       ownerName: (c.db.prepare('SELECT name FROM users WHERE id = ?').get(r.owner_id) as any).name,
+      category: c.db.prepare('SELECT id, name FROM categories WHERE id = ?').get(r.category_id) ?? null,
+      tags: (c.db.prepare('SELECT tag FROM tags WHERE recipe_id = ? ORDER BY tag').all(r.id) as any[]).map((t) => t.tag),
       fork: forkInfo(c, r), canEdit: canEdit(c, r), version: versionOut(v, false), content: scaled(c, JSON.parse(v.content)),
     };
   }],
@@ -235,6 +247,38 @@ export const recipeRoutes: Route[] = [
     const id = saveVersion(c, r.id, null, finishMerge(c, result, c.body.choices), c.body.note, origHead.id);
     c.db.prepare('UPDATE recipes SET pulled_version_id = ? WHERE id = ?').run(origHead.id, r.id);
     return { versionId: id };
+  }],
+  ['PUT', /^\/api\/recipes\/(\d+)\/labels$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    requireEdit(c, r);
+    const { categoryId, tags } = c.body;
+    if (categoryId !== undefined) {
+      if (categoryId !== null && !c.db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)) throw new HttpError(404, 'category not found');
+      c.db.prepare('UPDATE recipes SET category_id = ? WHERE id = ?').run(categoryId, r.id);
+    }
+    if (tags !== undefined) {
+      if (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string' || !t.trim())) throw bad('tags must be non-empty strings');
+      c.db.prepare('DELETE FROM tags WHERE recipe_id = ?').run(r.id);
+      for (const t of tags) c.db.prepare('INSERT OR IGNORE INTO tags (recipe_id, tag) VALUES (?, ?)').run(r.id, t.trim());
+    }
+  }],
+  ['GET', /^\/api\/recipes\/(\d+)\/export$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    const category = c.db.prepare('SELECT name FROM categories WHERE id = ?').get(r.category_id) as any;
+    const versions = c.db.prepare(
+      'SELECT v.*, u.name author_name, b.name branch_name FROM versions v JOIN users u ON u.id = v.author_id LEFT JOIN branches b ON b.id = v.branch_id WHERE v.recipe_id = ? ORDER BY v.id',
+    ).all(r.id).map((v: any) => ({
+      id: v.id, n: v.n, branch: v.branch_name, parents: [v.parent1, v.parent2].filter(Boolean),
+      note: v.note, author: v.author_name, createdAt: v.created_at, content: JSON.parse(v.content),
+    }));
+    const body = {
+      title: (versions.filter((v: any) => !v.branch).at(-1) as any).content.title, category: category?.name ?? null,
+      tags: (c.db.prepare('SELECT tag FROM tags WHERE recipe_id = ? ORDER BY tag').all(r.id) as any[]).map((t) => t.tag),
+      versions,
+    };
+    return new Response(JSON.stringify(body, null, 2), {
+      headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="recipe-${r.id}.json"` },
+    });
   }],
 ];
 
