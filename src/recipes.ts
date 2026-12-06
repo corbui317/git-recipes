@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { HttpError, type Ctx, type Route } from './app.ts';
+import { compare } from './merge.ts';
 
 export type Ingredient = { id: string; item: string; qty: number | null; unit: string | null; text: string | null };
 export type Step = { id: string; text: string };
@@ -66,6 +67,11 @@ const versionOut = (v: any, withContent = true) => ({
   parents: [v.parent1, v.parent2].filter(Boolean),
   ...(withContent ? { content: JSON.parse(v.content) as Content } : {}),
 });
+const contentOf = (c: Ctx, recipeId: number, versionId: unknown) => {
+  const v = c.db.prepare('SELECT content FROM versions WHERE id = ? AND recipe_id = ?').get(Number(versionId), recipeId) as any;
+  if (!v) throw new HttpError(404, 'version not found');
+  return JSON.parse(v.content) as Content;
+};
 const VSEL = 'SELECT v.*, u.name author_name FROM versions v JOIN users u ON u.id = v.author_id';
 
 export const recipeRoutes: Route[] = [
@@ -104,5 +110,10 @@ export const recipeRoutes: Route[] = [
     const v = c.db.prepare(VSEL + ' WHERE v.id = ? AND v.recipe_id = ?').get(Number(c.params[1]), r.id);
     if (!v) throw new HttpError(404, 'version not found');
     return versionOut(v);
+  }],
+  ['GET', /^\/api\/recipes\/(\d+)\/compare$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    const q = c.url.searchParams;
+    return { changes: compare(contentOf(c, r.id, q.get('from')), contentOf(c, r.id, q.get('to'))) };
   }],
 ];
