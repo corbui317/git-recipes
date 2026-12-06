@@ -1,1 +1,108 @@
-export const recipeRoutes: import("./app.ts").Route[] = [];
+import { randomUUID } from 'node:crypto';
+import { HttpError, type Ctx, type Route } from './app.ts';
+
+export type Ingredient = { id: string; item: string; qty: number | null; unit: string | null; text: string | null };
+export type Step = { id: string; text: string };
+export type Content = {
+  title: string; ingredients: Ingredient[]; steps: Step[];
+  prepMinutes: number | null; cookMinutes: number | null; servings: number; notes: string;
+};
+
+const bad = (m: string) => new HttpError(400, m);
+const minutes = (v: unknown, f: string) => {
+  if (v == null) return null;
+  if (typeof v !== 'number' || v < 0) throw bad(`${f} must be a non-negative number`);
+  return v;
+};
+
+// Validates input and gives every Ingredient and Step an id, keeping ids already supplied.
+export function normalize(c: any): Content {
+  if (!c || typeof c.title !== 'string' || !c.title.trim()) throw bad('title required');
+  if (typeof c.servings !== 'number' || !(c.servings > 0)) throw bad('servings must be a positive number');
+  const ingredients = (c.ingredients ?? []).map((i: any): Ingredient => {
+    if (!i || typeof i.item !== 'string' || !i.item.trim()) throw bad('ingredient item required');
+    if (i.qty != null && typeof i.qty !== 'number') throw bad('ingredient qty must be a number');
+    return { id: i.id ?? randomUUID().slice(0, 8), item: i.item, qty: i.qty ?? null, unit: i.qty == null ? null : i.unit ?? null, text: i.qty == null ? i.text ?? null : null };
+  });
+  const steps = (c.steps ?? []).map((s: any): Step => {
+    if (!s || typeof s.text !== 'string' || !s.text.trim()) throw bad('step text required');
+    return { id: s.id ?? randomUUID().slice(0, 8), text: s.text };
+  });
+  return {
+    title: c.title.trim(), ingredients, steps,
+    prepMinutes: minutes(c.prepMinutes, 'prepMinutes'), cookMinutes: minutes(c.cookMinutes, 'cookMinutes'),
+    servings: c.servings, notes: typeof c.notes === 'string' ? c.notes : '',
+  };
+}
+
+export const loadRecipe = (c: Ctx, id: string | number) => {
+  const r = c.db.prepare('SELECT * FROM recipes WHERE id = ?').get(Number(id)) as any;
+  if (!r) throw new HttpError(404, 'recipe not found');
+  return r;
+};
+export const canEdit = (c: Ctx, r: any) =>
+  c.user!.role === 'admin' || r.owner_id === c.user!.id ||
+  !!c.db.prepare('SELECT 1 FROM contributors WHERE recipe_id = ? AND user_id = ?').get(r.id, c.user!.id);
+export const requireEdit = (c: Ctx, r: any) => {
+  if (!canEdit(c, r)) throw new HttpError(403, 'only the Owner or a Contributor can do this');
+};
+
+export function saveVersion(
+  c: Ctx, recipeId: number, branchId: number | null, content: Content, note: string, parent2: number | null = null,
+) {
+  if (typeof note !== 'string' || !note.trim()) throw bad('change note required');
+  const head = c.db.prepare('SELECT id, n FROM versions WHERE recipe_id = ? AND branch_id IS ? ORDER BY id DESC LIMIT 1')
+    .get(recipeId, branchId) as any;
+  return Number(c.db.prepare(
+    'INSERT INTO versions (recipe_id, branch_id, n, parent1, parent2, author_id, note, created_at, content) VALUES (?,?,?,?,?,?,?,?,?)',
+  ).run(recipeId, branchId, (head?.n ?? 0) + 1, head?.id ?? null, parent2, c.user!.id, note.trim(), new Date().toISOString(), JSON.stringify(content)).lastInsertRowid);
+}
+
+export const headVersion = (c: Ctx, recipeId: number, branchId: number | null = null) =>
+  c.db.prepare('SELECT * FROM versions WHERE recipe_id = ? AND branch_id IS ? ORDER BY id DESC LIMIT 1').get(recipeId, branchId) as any;
+
+const versionOut = (v: any, withContent = true) => ({
+  id: v.id, n: v.n, note: v.note, authorName: v.author_name, createdAt: v.created_at, branchId: v.branch_id,
+  parents: [v.parent1, v.parent2].filter(Boolean),
+  ...(withContent ? { content: JSON.parse(v.content) as Content } : {}),
+});
+const VSEL = 'SELECT v.*, u.name author_name FROM versions v JOIN users u ON u.id = v.author_id';
+
+export const recipeRoutes: Route[] = [
+  ['POST', /^\/api\/recipes$/, (c) => {
+    const content = normalize(c.body);
+    const id = Number(c.db.prepare('INSERT INTO recipes (owner_id) VALUES (?)').run(c.user!.id).lastInsertRowid);
+    saveVersion(c, id, null, content, 'First version');
+    return { id, __status: 201 };
+  }],
+  ['GET', /^\/api\/recipes$/, (c) =>
+    c.db.prepare('SELECT id FROM recipes ORDER BY id').all().map((r: any) => {
+      const content = JSON.parse(headVersion(c, r.id).content) as Content;
+      return { id: r.id, title: content.title };
+    })],
+  ['GET', /^\/api\/recipes\/(\d+)$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    const v = c.db.prepare(VSEL + ' WHERE v.id = ?').get(headVersion(c, r.id).id) as any;
+    return {
+      id: r.id, ownerId: r.owner_id,
+      ownerName: (c.db.prepare('SELECT name FROM users WHERE id = ?').get(r.owner_id) as any).name,
+      canEdit: canEdit(c, r), version: versionOut(v, false), content: JSON.parse(v.content),
+    };
+  }],
+  ['PUT', /^\/api\/recipes\/(\d+)$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    requireEdit(c, r);
+    const id = saveVersion(c, r.id, null, normalize(c.body.content), c.body.note);
+    return { versionId: id };
+  }],
+  ['GET', /^\/api\/recipes\/(\d+)\/versions$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    return c.db.prepare(VSEL + ' WHERE v.recipe_id = ? AND v.branch_id IS NULL ORDER BY v.id DESC').all(r.id).map((v: any) => versionOut(v, false));
+  }],
+  ['GET', /^\/api\/recipes\/(\d+)\/versions\/(\d+)$/, (c) => {
+    const r = loadRecipe(c, c.params[0]);
+    const v = c.db.prepare(VSEL + ' WHERE v.id = ? AND v.recipe_id = ?').get(Number(c.params[1]), r.id);
+    if (!v) throw new HttpError(404, 'version not found');
+    return versionOut(v);
+  }],
+];

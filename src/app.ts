@@ -31,6 +31,20 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS invites (token TEXT PRIMARY KEY, used_by INTEGER);
+CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS recipes (
+  id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, category_id INTEGER,
+  original_id INTEGER, original_deleted INTEGER NOT NULL DEFAULT 0, pulled_version_id INTEGER);
+CREATE TABLE IF NOT EXISTS branches (
+  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, name TEXT NOT NULL,
+  base_version_id INTEGER NOT NULL, merged INTEGER NOT NULL DEFAULT 0);
+-- branch_id NULL means the Main line; parent2 is set on Merge and Pull Versions
+CREATE TABLE IF NOT EXISTS versions (
+  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, branch_id INTEGER, n INTEGER NOT NULL,
+  parent1 INTEGER, parent2 INTEGER, author_id INTEGER NOT NULL, note TEXT NOT NULL,
+  created_at TEXT NOT NULL, content TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS contributors (recipe_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY (recipe_id, user_id));
+CREATE TABLE IF NOT EXISTS tags (recipe_id INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (recipe_id, tag));
 `;
 
 const pub = (f: string) => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
