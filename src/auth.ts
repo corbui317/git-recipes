@@ -63,4 +63,27 @@ export const authRoutes: Route[] = [
     c.db.prepare('UPDATE users SET removed = 1 WHERE id = ?').run(id);
     c.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
   }],
+  ['GET', /^\/api\/categories$/, (c) => c.db.prepare('SELECT id, name FROM categories ORDER BY id').all()],
+  ['POST', /^\/api\/categories$/, (c) => {
+    requireAdmin(c);
+    const id = Number(upsertCategory(c, null));
+    return { id, __status: 201 };
+  }],
+  ['PATCH', /^\/api\/categories\/(\d+)$/, (c) => {
+    requireAdmin(c);
+    upsertCategory(c, Number(c.params[0]));
+  }],
+  ['DELETE', /^\/api\/categories\/(\d+)$/, (c) => {
+    requireAdmin(c);
+    c.db.prepare('UPDATE recipes SET category_id = NULL WHERE category_id = ?').run(Number(c.params[0]));
+    c.db.prepare('DELETE FROM categories WHERE id = ?').run(Number(c.params[0]));
+  }],
 ];
+
+function upsertCategory(c: Ctx, id: number | null) {
+  const name = typeof c.body.name === 'string' ? c.body.name.trim() : '';
+  if (!name) throw new HttpError(400, 'name required');
+  if (c.db.prepare('SELECT 1 FROM categories WHERE name = ?').get(name)) throw new HttpError(409, 'category exists');
+  if (id === null) return c.db.prepare('INSERT INTO categories (name) VALUES (?)').run(name).lastInsertRowid;
+  if (!c.db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(name, id).changes) throw new HttpError(404, 'category not found');
+}
