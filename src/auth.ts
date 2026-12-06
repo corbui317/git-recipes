@@ -48,4 +48,19 @@ export const authRoutes: Route[] = [
     c.setCookie('sid=; Path=/; Max-Age=0');
   }, true],
   ['GET', /^\/api\/me$/, (c) => c.user],
+  ['POST', /^\/api\/invites$/, (c) => {
+    requireAdmin(c);
+    const token = randomBytes(12).toString('hex');
+    c.db.prepare('INSERT INTO invites (token) VALUES (?)').run(token);
+    return { token, link: `/#invite=${token}`, __status: 201 };
+  }],
+  ['GET', /^\/api\/users$/, (c) =>
+    c.db.prepare("SELECT id, name, role FROM users WHERE removed = 0 ORDER BY id").all()],
+  ['DELETE', /^\/api\/users\/(\d+)$/, (c) => {
+    requireAdmin(c);
+    const id = Number(c.params[0]);
+    if (id === c.user!.id) throw new HttpError(400, 'cannot remove yourself');
+    c.db.prepare('UPDATE users SET removed = 1 WHERE id = ?').run(id);
+    c.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+  }],
 ];
