@@ -17,10 +17,10 @@ The short message attached to a **Version** saying what changed and why.
 _Avoid_: Commit message, comment
 
 **Ingredient**:
-One line of a **Recipe**'s ingredient list: an item and its amount.
+One line of a **Recipe**'s ingredient list: an item and its amount, a number and a unit where it has one ("2 tbsp"), or words that don't scale ("a pinch").
 
 **Servings**:
-How many portions a **Recipe** makes, as a number. A **Cook** can scale a **Recipe** to different **Servings**, which adjusts **Ingredient** amounts.
+How many portions a **Recipe** makes, as a number. A **Cook** can scale a **Recipe** to different **Servings**, which multiplies **Ingredient** amounts without saving a **Version**.
 _Avoid_: Serve time, yield, serving size
 
 **Notes**:
@@ -35,6 +35,10 @@ _Avoid_: Direction, instruction
 **Cook**:
 A person with an account on a Git Recipes server. Every **Cook** can see every **Recipe** on it.
 _Avoid_: User, member, chef
+
+**Admin**:
+The first **Cook** to sign up on a fresh server. Invites every other **Cook**; nobody can sign up on their own.
+_Avoid_: Superuser, root
 
 **Owner**:
 The **Cook** who created a **Recipe** (or its **Fork**) and controls who may change it.
@@ -63,11 +67,14 @@ A **Recipe**'s own line of **Versions**: what a **Cook** sees as the recipe when
 _Avoid_: Main, master, trunk
 
 **Merge**:
-Bringing a finished **Branch** into the **Main line**, saved as one new **Version** with a **Change note**. A **Branch** that isn't merged is thrown away.
+Bringing a finished **Branch** into the **Main line**, saved as one new **Version** with a **Change note**. A merged **Branch**'s **Versions** stay in history; a **Branch** that isn't merged is thrown away for good.
 
 **Pull**:
-Bringing new **Versions** of an **Original** into a **Fork**, saved as a new **Version** of the **Fork**.
+Bringing new **Versions** of an **Original** into a **Fork**, saved as a new **Version** of the **Fork**. Only goes from **Original** to **Fork**, and the **Cook** picks which changes to take.
 _Avoid_: Sync, update, rebase
+
+**Conflict**:
+An **Ingredient**, **Step** or field changed on both sides of a **Merge** or **Pull**. The **Cook** chooses which side wins.
 
 **Restore**:
 Saving an older **Version**'s contents as a new **Version** on top. History is never rewritten.
