@@ -34,6 +34,22 @@ _Avoid_: Direction, instruction
 A view of a **Recipe** for cooking it: one **Step** at a time in large text, **Ingredients** that can be ticked off, and a screen that stays awake. Changes nothing in the **Recipe**.
 _Avoid_: Kitchen mode, cooking view
 
+**Cook log**:
+A **Recipe**'s list of the times a **Cook** made it, each with a date, a note and the **Version** cooked. Every **Cook** can see it; adding to it saves no **Version**.
+_Avoid_: Cooked it, journal, history
+
+**Shopping list**:
+A **Cook**'s own list of things to buy, built from **Recipes** added at chosen **Servings** plus items typed in by hand. Lines with the same item and unit are added together.
+_Avoid_: Grocery list, cart
+
+**Favourite**:
+A **Recipe** a **Cook** has starred. Private to that **Cook**.
+_Avoid_: Bookmark, like, star
+
+**Source**:
+The web page a **Recipe** was imported from. An imported **Recipe** is owned by the **Cook** who imported it, like one they wrote, and its **Source** is never a **Fork**'s **Original**.
+_Avoid_: Origin, upstream
+
 ## People
 
 **Cook**:
