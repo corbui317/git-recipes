@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpError, type Ctx, type Route } from './app.ts';
+import { storeCover, copyCover, removeCoverFile, dropShoppingFor } from './extras.ts';
+import { safeFetch } from './import.ts';
 import { compare, merge, apply, type Choices, type MergeResult } from './merge.ts';
 
 export type Ingredient = { id: string; item: string; qty: number | null; unit: string | null; text: string | null };
@@ -31,6 +33,7 @@ export function normalize(c: any): Content {
   const ingredients = (c.ingredients ?? []).map((i: any): Ingredient => {
     if (!i || typeof i.item !== 'string' || !i.item.trim()) throw bad('ingredient item required');
     if (i.qty != null && typeof i.qty !== 'number') throw bad('ingredient qty must be a number');
+    if ((i.unit != null && typeof i.unit !== 'string') || (i.text != null && typeof i.text !== 'string')) throw bad('ingredient unit and text must be strings');
     return { id: idOf(i), item: i.item, qty: i.qty ?? null, unit: i.qty == null ? null : i.unit ?? null, text: i.qty == null ? i.text ?? null : null };
   });
   const steps = (c.steps ?? []).map((s: any): Step => {
@@ -131,25 +134,36 @@ const contentOf = (c: Ctx, recipeId: number, versionId: unknown) => {
 const VSEL = 'SELECT v.*, u.name author_name FROM versions v JOIN users u ON u.id = v.author_id';
 
 export const recipeRoutes: Route[] = [
-  ['POST', /^\/api\/recipes$/, (c) => {
+  ['POST', /^\/api\/recipes$/, async (c) => {
     const content = normalize(c.body);
-    const id = Number(c.db.prepare('INSERT INTO recipes (owner_id) VALUES (?)').run(c.user!.id).lastInsertRowid);
-    saveVersion(c, id, null, content, 'First version');
+    // An imported Recipe is the importer's own, with its Source address kept.
+    const { source, imageUrl } = c.body;
+    if (source != null && (typeof source !== 'string' || !/^https?:\/\/\S+$/.test(source))) throw bad('source must be a web address');
+    const id = Number(c.db.prepare('INSERT INTO recipes (owner_id, source) VALUES (?, ?)').run(c.user!.id, source ?? null).lastInsertRowid);
+    saveVersion(c, id, null, content, source ? `Imported from ${source}` : 'First version');
+    if (typeof imageUrl === 'string') {
+      // the photo is a nicety: a bad or unreachable one must not lose the Recipe
+      try { storeCover(c, id, (await safeFetch(c.net, imageUrl, 5_000_000)).body); } catch {}
+    }
     return { id, __status: 201 };
   }],
   ['GET', /^\/api\/recipes$/, (c) => {
     const q = c.url.searchParams;
     const lc = (x: string | null) => (x ?? '').toLowerCase();
     // shortcut: filters in JS over each latest Main line Version, move to SQL (FTS) when the cookbook outgrows a household.
-    return c.db.prepare('SELECT id, category_id FROM recipes ORDER BY id').all().flatMap((r: any) => {
+    const mine = new Set((c.db.prepare('SELECT recipe_id FROM favourites WHERE user_id = ?').all(c.user!.id) as any[]).map((f) => f.recipe_id));
+    return c.db.prepare('SELECT r.id, r.category_id, r.cover_at, u.name owner_name, k.name category_name FROM recipes r JOIN users u ON u.id = r.owner_id LEFT JOIN categories k ON k.id = r.category_id ORDER BY r.id').all().flatMap((r: any) => {
       const content = JSON.parse(headVersion(c, r.id).content) as Content;
       const tags = (c.db.prepare('SELECT tag FROM tags WHERE recipe_id = ? ORDER BY tag').all(r.id) as any[]).map((t) => t.tag);
       const ing = lc(q.get('ingredient'));
-      if (!content.title.toLowerCase().includes(lc(q.get('q')))) return [];
+      const text = lc(q.get('q'));
+      if (!content.title.toLowerCase().includes(text) && !content.ingredients.some((i) => i.item.toLowerCase().includes(text))) return [];
+      if (q.get('favourites') === '1' && !mine.has(r.id)) return [];
       if (ing && !content.ingredients.some((i) => i.item.toLowerCase().includes(ing))) return [];
       if (q.get('category') && String(r.category_id) !== q.get('category')) return [];
       if (q.get('tag') && !tags.includes(q.get('tag')!)) return [];
-      return [{ id: r.id, title: content.title, categoryId: r.category_id, tags }];
+      const total = content.prepMinutes == null && content.cookMinutes == null ? null : (content.prepMinutes ?? 0) + (content.cookMinutes ?? 0);
+      return [{ id: r.id, title: content.title, categoryId: r.category_id, categoryName: r.category_name, tags, ownerName: r.owner_name, totalMinutes: total, coverAt: r.cover_at, favourite: mine.has(r.id) }];
     });
   }],
   ['GET', /^\/api\/recipes\/(\d+)$/, (c) => {
@@ -157,7 +171,8 @@ export const recipeRoutes: Route[] = [
     const branch = lineOf(c, r.id, c.url.searchParams.get('branch'));
     const v = c.db.prepare(VSEL + ' WHERE v.id = ?').get(headVersion(c, r.id, branch).id) as any;
     return {
-      id: r.id, branch,
+      id: r.id, branch, coverAt: r.cover_at, source: r.source,
+      favourite: !!c.db.prepare('SELECT 1 FROM favourites WHERE user_id = ? AND recipe_id = ?').get(c.user!.id, r.id),
       branches: c.db.prepare('SELECT id, name, merged FROM branches WHERE recipe_id = ?').all(r.id), ownerId: r.owner_id,
       ownerName: (c.db.prepare('SELECT name FROM users WHERE id = ?').get(r.owner_id) as any).name,
       category: c.db.prepare('SELECT id, name FROM categories WHERE id = ?').get(r.category_id) ?? null,
@@ -207,7 +222,9 @@ export const recipeRoutes: Route[] = [
   ['DELETE', /^\/api\/recipes\/(\d+)$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     requireOwner(c, r);
-    for (const t of ['versions', 'branches', 'contributors', 'tags']) c.db.prepare(`DELETE FROM ${t} WHERE recipe_id = ?`).run(r.id);
+    for (const t of ['versions', 'branches', 'contributors', 'tags', 'favourites', 'cook_log']) c.db.prepare(`DELETE FROM ${t} WHERE recipe_id = ?`).run(r.id);
+    dropShoppingFor(c, r.id);
+    removeCoverFile(c, r.id);
     c.db.prepare('UPDATE recipes SET original_id = NULL, original_deleted = 1 WHERE original_id = ?').run(r.id);
     c.db.prepare('DELETE FROM recipes WHERE id = ?').run(r.id);
   }],
@@ -243,6 +260,7 @@ export const recipeRoutes: Route[] = [
     const id = Number(c.db.prepare('INSERT INTO recipes (owner_id, category_id, original_id, pulled_version_id) VALUES (?,?,?,?)')
       .run(c.user!.id, orig.category_id, orig.id, head.id).lastInsertRowid);
     c.db.prepare('INSERT INTO tags (recipe_id, tag) SELECT ?, tag FROM tags WHERE recipe_id = ?').run(id, orig.id);
+    copyCover(c, orig, id);
     saveVersion(c, id, null, JSON.parse(head.content), `Forked from version ${head.n}`);
     return { id, __status: 201 };
   }],
@@ -283,7 +301,8 @@ export const recipeRoutes: Route[] = [
     const body = {
       title: (versions.filter((v: any) => !v.branch).at(-1) as any).content.title, category: category?.name ?? null,
       tags: (c.db.prepare('SELECT tag FROM tags WHERE recipe_id = ? ORDER BY tag').all(r.id) as any[]).map((t) => t.tag),
-      versions,
+      source: r.source, versions,
+      cookLog: c.db.prepare('SELECT e.version_id versionId, u.name cook, e.date, e.note FROM cook_log e JOIN users u ON u.id = e.user_id WHERE e.recipe_id = ? ORDER BY e.id').all(r.id),
     };
     return new Response(JSON.stringify(body, null, 2), {
       headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="recipe-${r.id}.json"` },

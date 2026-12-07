@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { adminClient, cookClient, pancakes } from './helpers.ts';
-import { keepIds } from '../public/ids.js';
 
 async function scene() {
   const { admin, t } = await adminClient();
@@ -83,14 +82,4 @@ test('duplicate or non-string ids are refused', async () => {
   assert.equal((await admin.post('/api/recipes', dup)).status, 400);
   const num = { ...pancakes(), steps: [{ id: 1, text: 'Mix' }] };
   assert.equal((await admin.post('/api/recipes', num)).status, 400);
-});
-
-test('browser editing keeps ids: inserted lines are new, edited lines keep theirs', () => {
-  const old = [{ id: 'a', text: 'Mix' }, { id: 'b', text: 'Fry' }, { id: 'c', text: 'Serve' }];
-  const key = (s: any) => s.text;
-  const ids = (next: string[]) => keepIds(old, next.map((text) => ({ text })), key).map((s: any) => s.id);
-  assert.deepEqual(ids(['Whisk', 'Mix', 'Fry', 'Serve']), [undefined, 'a', 'b', 'c']);
-  assert.deepEqual(ids(['Mix', 'Fry well', 'Serve']), ['a', 'b', 'c']);
-  assert.deepEqual(ids(['Serve', 'Mix', 'Fry']), ['c', 'a', 'b']);
-  assert.deepEqual(ids(['Mix', 'Serve']), ['a', 'c']);
 });

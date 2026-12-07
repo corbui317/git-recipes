@@ -24,6 +24,10 @@ export class Client {
     try { json = JSON.parse(text); } catch {}
     return { status: res.status, body: json, headers: res.headers };
   }
+  async putImage(path: string, bytes: Uint8Array, type = 'image/jpeg') {
+    const res = await this.app.fetch(new Request('http://test' + path, { method: 'PUT', headers: { cookie: this.cookie, 'content-type': type }, body: bytes }));
+    return { status: res.status };
+  }
   get = (p: string) => this.req('GET', p);
   post = (p: string, b: unknown = {}) => this.req('POST', p, b);
   put = (p: string, b: unknown = {}) => this.req('PUT', p, b);
@@ -32,14 +36,14 @@ export class Client {
 }
 
 // Fresh SQLite file per call.
-export function setup() {
-  const app = createApp(join(mkdtempSync(join(tmpdir(), 'gr-')), 'test.db'));
+export function setup(net: Parameters<typeof createApp>[1] = {}) {
+  const app = createApp(join(mkdtempSync(join(tmpdir(), 'gr-')), 'test.db'), net);
   const client = () => new Client(app);
   return { app, client };
 }
 
 // Signs up the first person (the Admin) and returns their client.
-export async function adminClient(t = setup()) {
+export async function adminClient(t: ReturnType<typeof setup> = setup()) {
   const admin = t.client();
   await admin.post('/api/signup', { name: 'admin', password: 'pw' });
   return { t, admin };
@@ -67,3 +71,5 @@ export async function cookClient(t: any, admin: any, name: string) {
   return c;
 }
 
+
+export const jpeg = (n = 10) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array(n).fill(1)]);

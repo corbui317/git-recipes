@@ -1,7 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import { authRoutes } from './auth.ts';
 import { recipeRoutes } from './recipes.ts';
+import { extraRoutes } from './extras.ts';
+import { importRoutes, type Net } from './import.ts';
 
 export class HttpError extends Error {
   status: number;
@@ -20,9 +24,11 @@ export type Ctx = {
   params: string[];
   body: any;
   user: { id: number; name: string; role: 'admin' | 'cook' } | null;
+  dataDir: string;
+  net: Net;
   setCookie: (v: string) => void;
 };
-export type Handler = (c: Ctx) => unknown;
+export type Handler = (c: Ctx) => unknown | Promise<unknown>;
 export type Route = [method: string, pattern: RegExp, handler: Handler, open?: boolean];
 
 const SCHEMA = `
@@ -45,21 +51,41 @@ CREATE TABLE IF NOT EXISTS versions (
   created_at TEXT NOT NULL, content TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS contributors (recipe_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY (recipe_id, user_id));
 CREATE TABLE IF NOT EXISTS tags (recipe_id INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (recipe_id, tag));
+CREATE TABLE IF NOT EXISTS favourites (user_id INTEGER NOT NULL, recipe_id INTEGER NOT NULL, PRIMARY KEY (user_id, recipe_id));
+-- Cook log entries sit outside history: adding one saves no Version
+CREATE TABLE IF NOT EXISTS cook_log (
+  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, version_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+  date TEXT NOT NULL, note TEXT NOT NULL);
+-- Shopping list: an addition remembers what it put on each line, so removing a Recipe takes exactly that back
+CREATE TABLE IF NOT EXISTS shop_adds (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, recipe_id INTEGER NOT NULL, version_id INTEGER NOT NULL, servings REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS shop_lines (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, key TEXT NOT NULL, item TEXT NOT NULL, unit TEXT, text TEXT,
+  extra INTEGER NOT NULL DEFAULT 0, ticked INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS shop_contribs (add_id INTEGER NOT NULL, line_id INTEGER NOT NULL, qty REAL NOT NULL);
 `;
 
 const pub = (f: string) => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
 
-export function createApp(dbPath: string) {
+const FILES: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css' };
+const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+
+// `net` is injectable so tests never touch the network.
+export function createApp(dbPath: string, net: Partial<Net> = {}) {
   const db = new DatabaseSync(dbPath);
   db.exec(SCHEMA);
-  const routes: Route[] = [...authRoutes, ...recipeRoutes];
+  // Databases made before v2 lack these columns.
+  const cols = (db.prepare('PRAGMA table_info(recipes)').all() as any[]).map((c) => c.name);
+  for (const [col, type] of [['cover', 'TEXT'], ['cover_at', 'INTEGER'], ['source', 'TEXT']])
+    if (!cols.includes(col)) db.exec(`ALTER TABLE recipes ADD COLUMN ${col} ${type}`);
+  const dataDir = join(dirname(dbPath), 'photos');
+  mkdirSync(dataDir, { recursive: true });
+  const routes: Route[] = [...authRoutes, ...recipeRoutes, ...extraRoutes, ...importRoutes];
+  const netFull: Net = { fetch: globalThis.fetch, lookup: dnsLookup, ...net };
 
   async function fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    if (req.method === 'GET' && ['/', '/app.js', '/ids.js'].includes(url.pathname))
-      return new Response(pub(url.pathname === '/' ? 'index.html' : url.pathname.slice(1)), {
-        headers: { 'content-type': url.pathname === '/' ? 'text/html' : 'text/javascript' },
-      });
+    if (req.method === 'GET' && FILES[url.pathname])
+      return new Response(pub(FILES[url.pathname]), { headers: { 'content-type': TYPES[FILES[url.pathname].split('.')[1]] } });
     const cookies: string[] = [];
     try {
       let route: Route | undefined;
@@ -76,10 +102,13 @@ export function createApp(dbPath: string) {
       if (!user && !route[3]) throw new HttpError(401, 'login required');
       let body: any = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') {
+        if (req.headers.get('content-type')?.startsWith('image/')) body = new Uint8Array(await req.arrayBuffer());
+        else {
         const text = await req.text();
         try { body = text ? JSON.parse(text) : {}; } catch { throw new HttpError(400, 'invalid JSON'); }
+        }
       }
-      const out = route[2]({ db, req, url, params, body, user, setCookie: (v) => cookies.push(v) });
+      const out = await route[2]({ db, req, url, params, body, user, dataDir, net: netFull, setCookie: (v) => cookies.push(v) });
       const { __status, ...data } = (out ?? { ok: true }) as any;
       const res = out instanceof Response ? out : Response.json(Array.isArray(out) ? out : data, { status: __status });
       cookies.forEach((v) => res.headers.append('set-cookie', v));
