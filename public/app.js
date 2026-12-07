@@ -326,7 +326,8 @@ function importView() {
 }
 
 // ---- editor: Ingredients and Steps as rows with ids that stay with the row ----
-const newId = () => crypto.randomUUID().slice(0, 8);
+// not crypto.randomUUID: browsers only offer it on HTTPS or localhost, and the app is often served over plain http at home
+const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
 const ingRow = (i = {}) => `<div class="ed" draggable="true" data-id="${i.id || newId()}"><input class="amt" placeholder="200 or a pinch" aria-label="Amount" value="${esc(i.qty ?? i.text ?? '')}">
   <input class="unit" placeholder="unit" aria-label="Unit" value="${esc(i.unit ?? '')}"><input class="item" placeholder="item" aria-label="Item" value="${esc(i.item ?? '')}">
   <span><button type="button" data-act="up" aria-label="Move up">▲</button><button type="button" data-act="down" aria-label="Move down">▼</button><button type="button" data-act="x" aria-label="Remove">✕</button></span></div>`;
@@ -370,6 +371,11 @@ async function editView(id, q, loaded, draft) {
     };
     const nid = r ? r.id : (await api('POST', '/recipes', { ...content, ...(draft ? { source: draft.source, imageUrl: draft.imageUrl } : {}) })).id;
     if (r) await api('PUT', `/recipes/${nid}`, { content, note: v.note, branch: r.branch || undefined });
+    // The server keeps the imported photo as fetched; shrink it here like any other Cover photo (ADR 0004).
+    if (!r && draft?.imageUrl) {
+      // shortcut: if this fails (tab closed, odd image) the photo stays as fetched, up to 5 MB; shrink on the server if that ever matters.
+      try { const got = await fetch(`/api/recipes/${nid}/cover`); if (got.ok) await api('PUT', `/recipes/${nid}/cover`, await shrink(await got.blob()), 'image/jpeg'); } catch {}
+    }
     nav(`recipe/${nid}${r?.branch ? '?branch=' + r.branch : ''}`);
     home();
   });
