@@ -28,7 +28,7 @@ export const copyCover = (c: Ctx, from: any, toId: number) => {
 export const removeCoverFile = (c: Ctx, id: number) => { try { unlinkSync(photoPath(c, id)); } catch {} };
 
 // ---- Shopping list ----
-const lineKey = (i: any) => (i.qty == null ? 'text:' + (i.text ?? i.item).toLowerCase() : `${i.item.toLowerCase()}|${i.unit ?? ''}`);
+const lineKey = (i: any) => (i.qty == null ? 'text:' + [i.text, i.item].filter(Boolean).join(' ').toLowerCase() : `${i.item.toLowerCase()}|${i.unit ?? ''}`);
 const round = (n: number) => Math.round(n * 100) / 100;
 
 // Drops lines nothing contributes to any more (extra items and ticked lines are handled by the caller).
