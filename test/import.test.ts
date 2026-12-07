@@ -49,7 +49,7 @@ test('import returns a draft and saves nothing', async () => {
 test('import refuses private, loopback and link-local addresses, also via DNS and redirects', async () => {
   const { net, seen } = withNet({ 'https://blog.example/go': () => new Response('', { status: 302, headers: { location: 'http://169.254.169.254/x' } }) });
   const { admin } = await adminClient(setup({ ...net, lookup: async (h: string) => [{ address: h === 'internal.example' ? '10.0.0.5' : '93.184.216.34' }] }));
-  for (const url of ['http://127.0.0.1/', 'http://[::1]/', 'http://192.168.1.1/', 'http://internal.example/', 'https://blog.example/go', 'file:///etc/passwd'])
+  for (const url of ['http://127.0.0.1/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://[::ffff:a9fe:a9fe]/', 'http://[::ffff:0:a00:5]/', 'http://192.168.1.1/', 'http://internal.example/', 'https://blog.example/go', 'file:///etc/passwd'])
     assert.equal((await admin.post('/api/import', { url })).status, 400, url);
   assert.deepEqual(seen, ['https://blog.example/go']);
 });
