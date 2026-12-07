@@ -30,6 +30,10 @@ Optional free text on a **Recipe** for tips and substitutions.
 One numbered instruction in a **Recipe**'s method.
 _Avoid_: Direction, instruction
 
+**Cook mode**:
+A view of a **Recipe** for cooking it: one **Step** at a time in large text, **Ingredients** that can be ticked off, and a screen that stays awake. Changes nothing in the **Recipe**.
+_Avoid_: Kitchen mode, cooking view
+
 ## People
 
 **Cook**:
@@ -94,4 +98,8 @@ _Avoid_: Type, section, course
 A free-form label on a **Recipe**; it can have any number. Set by the **Owner**, a **Contributor** or the **Admin**.
 _Avoid_: Keyword, label
 
-**Category** and **Tags** sit outside history: changing them saves no **Version**, and a **Fork** copies them once without **Pulling** later changes.
+**Cover photo**:
+The one picture shown for a **Recipe**.
+_Avoid_: Image, thumbnail, picture
+
+**Category**, **Tags** and the **Cover photo** sit outside history: changing them saves no **Version**, and a **Fork** copies them once without **Pulling** later changes.
