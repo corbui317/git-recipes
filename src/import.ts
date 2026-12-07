@@ -1,4 +1,4 @@
-import { isIP } from 'node:net';
+import { isIP, BlockList } from 'node:net';
 import { HttpError, type Ctx, type Route } from './app.ts';
 
 export type Net = {
@@ -69,17 +69,12 @@ export function recipeFromHtml(html: string) {
   return null;
 }
 
-const privateV4 = (a: string) => {
-  const [p, q] = a.split('.').map(Number);
-  return p === 0 || p === 10 || p === 127 || p >= 224 || (p === 169 && q === 254) || (p === 172 && q >= 16 && q < 32) || (p === 192 && q === 168) || (p === 100 && q >= 64 && q < 128);
-};
-const privateAddr = (a: string) => {
-  const v6 = a.toLowerCase();
-  if (isIP(a) === 4) return privateV4(a);
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v6);
-  if (mapped) return privateV4(mapped[1]);
-  return v6 === '::' || v6 === '::1' || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6);
-};
+// BlockList also matches IPv4-mapped IPv6 (::ffff:7f00:1) against the IPv4 ranges.
+const blocked = new BlockList();
+for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3]] as const)
+  blocked.addSubnet(net, bits, 'ipv4');
+for (const [net, bits] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['::ffff:0:0:0', 96]] as const) blocked.addSubnet(net, bits, 'ipv6');
+const privateAddr = (a: string) => !isIP(a) || blocked.check(a, isIP(a) === 6 ? 'ipv6' : 'ipv4');
 
 const cap = 2_000_000;
 // Fetches a page or photo for the Cook. Refuses private addresses (checked again on every redirect), and limits time and size.
@@ -89,6 +84,7 @@ export async function safeFetch(net: Net, raw: string, max = cap): Promise<{ bod
   for (let hop = 0; hop < 4; hop++) {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new HttpError(400, 'only http and https addresses work');
     const host = url.hostname.replace(/^\[|\]$/g, '');
+    // shortcut: fetch looks the host up again, so DNS rebinding can slip past this check; pin the checked address in the request if the app is ever exposed beyond a household.
     const addrs = isIP(host) ? [{ address: host }] : await net.lookup(host, { all: true }).catch(() => []);
     if (!addrs.length || addrs.some((a) => privateAddr(a.address))) throw new HttpError(400, 'that address is not allowed');
     const res = await net.fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'git-recipes' } })

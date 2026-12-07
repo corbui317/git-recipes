@@ -18,6 +18,13 @@ test('same item and unit add up; units stay separate; text lines show once', asy
   assert.deepEqual(body.recipes.map((r: any) => [r.title, r.servings]), [['A', 4], ['B', 2]]);
 });
 
+test('text-only lines with the same words but different items stay separate', async () => {
+  const { admin } = await adminClient();
+  const { body: { id } } = await admin.post('/api/recipes', recipe('A', [{ item: 'salt', text: 'a pinch' }, { item: 'pepper', text: 'a pinch' }]));
+  await admin.post('/api/shopping/recipes', { recipeId: id, servings: 4 });
+  assert.deepEqual(flat((await admin.get('/api/shopping')).body), [['pepper', null, null, 'a pinch', false, false], ['salt', null, null, 'a pinch', false, false]]);
+});
+
 test('removing a Recipe takes back exactly its amounts', async () => {
   const { admin } = await adminClient();
   const { body: { id: a } } = await admin.post('/api/recipes', recipe('A', [{ item: 'flour', qty: 200, unit: 'g' }, { item: 'salt', text: 'a pinch' }]));
