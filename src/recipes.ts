@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { HttpError, type Ctx, type Route } from './app.ts';
-import { storeCover, copyCover, removeCoverFile, dropShoppingFor } from './extras.ts';
+import { storeCover, copyCover, removeCoverFile, tidyShopping } from './extras.ts';
 import { safeFetch } from './import.ts';
 import { compare, merge, apply, type Choices, type MergeResult } from './merge.ts';
 
@@ -222,11 +222,10 @@ export const recipeRoutes: Route[] = [
   ['DELETE', /^\/api\/recipes\/(\d+)$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     requireOwner(c, r);
-    for (const t of ['versions', 'branches', 'contributors', 'tags', 'favourites', 'cook_log']) c.db.prepare(`DELETE FROM ${t} WHERE recipe_id = ?`).run(r.id);
-    dropShoppingFor(c, r.id);
     removeCoverFile(c, r.id);
     c.db.prepare('UPDATE recipes SET original_id = NULL, original_deleted = 1 WHERE original_id = ?').run(r.id);
-    c.db.prepare('DELETE FROM recipes WHERE id = ?').run(r.id);
+    c.db.prepare('DELETE FROM recipes WHERE id = ?').run(r.id); // foreign keys cascade to every per-Recipe table
+    tidyShopping(c);
   }],
   ['POST', /^\/api\/recipes\/(\d+)\/branches$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
@@ -241,8 +240,8 @@ export const recipeRoutes: Route[] = [
     const r = loadRecipe(c, c.params[0]);
     requireEdit(c, r);
     const id = lineOf(c, r.id, c.params[1], true)!;
-    c.db.prepare('DELETE FROM versions WHERE branch_id = ?').run(id);
-    c.db.prepare('DELETE FROM branches WHERE id = ?').run(id);
+    c.db.prepare('DELETE FROM branches WHERE id = ?').run(id); // cascades to its Versions and whatever pointed at them
+    tidyShopping(c);
   }],
   ['GET', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => {
     const { result } = mergeInputs(c);

@@ -1,0 +1,73 @@
+import { DatabaseSync } from 'node:sqlite';
+
+// Append-only: PRAGMA user_version counts how many steps have run. Never edit a shipped step, add a new one.
+const MIGRATIONS: string[] = [
+  `
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
+  role TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL);
+CREATE TABLE invites (token TEXT PRIMARY KEY, used_by INTEGER);
+CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
+-- original_id and pulled_version_id have no foreign key: deleting an Original must not touch its Forks
+CREATE TABLE recipes (
+  id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, category_id INTEGER,
+  original_id INTEGER, original_deleted INTEGER NOT NULL DEFAULT 0, pulled_version_id INTEGER,
+  cover TEXT, cover_at INTEGER, source TEXT);
+CREATE TABLE branches (
+  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, base_version_id INTEGER NOT NULL, merged INTEGER NOT NULL DEFAULT 0);
+-- branch_id NULL means the Main line; parent2 is set on Merge and Pull Versions
+CREATE TABLE versions (
+  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  branch_id INTEGER REFERENCES branches(id) ON DELETE CASCADE, n INTEGER NOT NULL,
+  parent1 INTEGER, parent2 INTEGER, author_id INTEGER NOT NULL, note TEXT NOT NULL,
+  created_at TEXT NOT NULL, content TEXT NOT NULL);
+CREATE TABLE contributors (
+  recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE, user_id INTEGER NOT NULL,
+  PRIMARY KEY (recipe_id, user_id));
+CREATE TABLE tags (
+  recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE, tag TEXT NOT NULL,
+  PRIMARY KEY (recipe_id, tag));
+CREATE TABLE favourites (
+  user_id INTEGER NOT NULL, recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, recipe_id));
+-- Cook log entries sit outside history: adding one saves no Version
+CREATE TABLE cook_log (
+  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  version_id INTEGER NOT NULL REFERENCES versions(id) ON DELETE CASCADE, user_id INTEGER NOT NULL,
+  date TEXT NOT NULL, note TEXT NOT NULL);
+-- Shopping list: an addition remembers what it put on each line, so removing a Recipe takes exactly that back
+CREATE TABLE shop_adds (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,
+  recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  version_id INTEGER NOT NULL REFERENCES versions(id) ON DELETE CASCADE, servings REAL NOT NULL);
+CREATE TABLE shop_lines (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, key TEXT NOT NULL, item TEXT NOT NULL, unit TEXT, text TEXT,
+  extra INTEGER NOT NULL DEFAULT 0, ticked INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE shop_contribs (
+  add_id INTEGER NOT NULL REFERENCES shop_adds(id) ON DELETE CASCADE,
+  line_id INTEGER NOT NULL REFERENCES shop_lines(id) ON DELETE CASCADE, qty REAL NOT NULL);
+`,
+];
+
+export function openDb(path: string) {
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA foreign_keys = ON'); // per connection, and a no-op inside a transaction
+  const done = (db.prepare('PRAGMA user_version').get() as any).user_version as number;
+  if (done === 0 && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'users'").get())
+    throw new Error(`${path} was made before migrations existed and cannot be upgraded: move the old data folder aside and start fresh`);
+  if (done > MIGRATIONS.length) throw new Error(`${path} is from a newer version of the app (schema ${done}, this app knows ${MIGRATIONS.length})`);
+  if (done < MIGRATIONS.length) {
+    db.exec('BEGIN');
+    try {
+      for (let i = done; i < MIGRATIONS.length; i++) db.exec(MIGRATIONS[i]);
+      db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  return db;
+}

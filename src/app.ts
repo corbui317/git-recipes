@@ -1,4 +1,6 @@
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
+import { HttpError } from './http.ts';
+import { openDb } from './db.ts';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { lookup as dnsLookup } from 'node:dns/promises';
@@ -7,15 +9,7 @@ import { recipeRoutes } from './recipes.ts';
 import { extraRoutes } from './extras.ts';
 import { importRoutes, type Net } from './import.ts';
 
-export class HttpError extends Error {
-  status: number;
-  data: unknown;
-  constructor(status: number, message: string, data?: unknown) {
-    super(message);
-    this.status = status;
-    this.data = data;
-  }
-}
+export { HttpError };
 
 export type Ctx = {
   db: DatabaseSync;
@@ -31,39 +25,6 @@ export type Ctx = {
 export type Handler = (c: Ctx) => unknown | Promise<unknown>;
 export type Route = [method: string, pattern: RegExp, handler: Handler, open?: boolean];
 
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
-  role TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS invites (token TEXT PRIMARY KEY, used_by INTEGER);
-CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
-CREATE TABLE IF NOT EXISTS recipes (
-  id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, category_id INTEGER,
-  original_id INTEGER, original_deleted INTEGER NOT NULL DEFAULT 0, pulled_version_id INTEGER);
-CREATE TABLE IF NOT EXISTS branches (
-  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, name TEXT NOT NULL,
-  base_version_id INTEGER NOT NULL, merged INTEGER NOT NULL DEFAULT 0);
--- branch_id NULL means the Main line; parent2 is set on Merge and Pull Versions
-CREATE TABLE IF NOT EXISTS versions (
-  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, branch_id INTEGER, n INTEGER NOT NULL,
-  parent1 INTEGER, parent2 INTEGER, author_id INTEGER NOT NULL, note TEXT NOT NULL,
-  created_at TEXT NOT NULL, content TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS contributors (recipe_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY (recipe_id, user_id));
-CREATE TABLE IF NOT EXISTS tags (recipe_id INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (recipe_id, tag));
-CREATE TABLE IF NOT EXISTS favourites (user_id INTEGER NOT NULL, recipe_id INTEGER NOT NULL, PRIMARY KEY (user_id, recipe_id));
--- Cook log entries sit outside history: adding one saves no Version
-CREATE TABLE IF NOT EXISTS cook_log (
-  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, version_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
-  date TEXT NOT NULL, note TEXT NOT NULL);
--- Shopping list: an addition remembers what it put on each line, so removing a Recipe takes exactly that back
-CREATE TABLE IF NOT EXISTS shop_adds (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, recipe_id INTEGER NOT NULL, version_id INTEGER NOT NULL, servings REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS shop_lines (
-  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, key TEXT NOT NULL, item TEXT NOT NULL, unit TEXT, text TEXT,
-  extra INTEGER NOT NULL DEFAULT 0, ticked INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS shop_contribs (add_id INTEGER NOT NULL, line_id INTEGER NOT NULL, qty REAL NOT NULL);
-`;
-
 const pub = (f: string) => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
 
 const FILES: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css' };
@@ -71,12 +32,7 @@ const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript'
 
 // `net` is injectable so tests never touch the network.
 export function createApp(dbPath: string, net: Partial<Net> = {}) {
-  const db = new DatabaseSync(dbPath);
-  db.exec(SCHEMA);
-  // Databases made before v2 lack these columns.
-  const cols = (db.prepare('PRAGMA table_info(recipes)').all() as any[]).map((c) => c.name);
-  for (const [col, type] of [['cover', 'TEXT'], ['cover_at', 'INTEGER'], ['source', 'TEXT']])
-    if (!cols.includes(col)) db.exec(`ALTER TABLE recipes ADD COLUMN ${col} ${type}`);
+  const db = openDb(dbPath);
   const dataDir = join(dirname(dbPath), 'photos');
   mkdirSync(dataDir, { recursive: true });
   const routes: Route[] = [...authRoutes, ...recipeRoutes, ...extraRoutes, ...importRoutes];

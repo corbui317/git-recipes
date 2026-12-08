@@ -43,7 +43,7 @@ const dropAdds = (c: Ctx, where: string, ...args: any[]) => {
   }
   tidy(c);
 };
-export const dropShoppingFor = (c: Ctx, recipeId: number) => dropAdds(c, 'recipe_id = ?', recipeId);
+export const tidyShopping = tidy;
 
 const shoppingOut = (c: Ctx) => ({
   recipes: (c.db.prepare('SELECT id, recipe_id, servings, version_id FROM shop_adds WHERE user_id = ? ORDER BY id').all(c.user!.id) as any[]).map((a) => ({
