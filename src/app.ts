@@ -6,7 +6,10 @@ import { dirname, join } from 'node:path';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { authRoutes } from './auth.ts';
 import { recipeRoutes } from './recipes.ts';
-import { extraRoutes } from './extras.ts';
+import { coverRoutes } from './cover.ts';
+import { favouriteRoutes } from './favourites.ts';
+import { cookLogRoutes } from './cooklog.ts';
+import { shoppingRoutes } from './shopping.ts';
 import { importRoutes, type Net } from './import.ts';
 
 export { HttpError };
@@ -35,7 +38,7 @@ export function createApp(dbPath: string, net: Partial<Net> = {}) {
   const db = openDb(dbPath);
   const dataDir = join(dirname(dbPath), 'photos');
   mkdirSync(dataDir, { recursive: true });
-  const routes: Route[] = [...authRoutes, ...recipeRoutes, ...extraRoutes, ...importRoutes];
+  const routes: Route[] = [...authRoutes, ...recipeRoutes, ...coverRoutes, ...favouriteRoutes, ...cookLogRoutes, ...shoppingRoutes, ...importRoutes];
   const netFull: Net = { fetch: globalThis.fetch, lookup: dnsLookup, ...net };
 
   async function fetch(req: Request): Promise<Response> {
