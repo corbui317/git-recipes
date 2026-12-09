@@ -25,6 +25,7 @@ export const viewList = (db: DatabaseSync, userId: number) => ({
 
 export function addRecipe(db: DatabaseSync, userId: number, recipeId: number, servings: unknown, branchRaw: unknown) {
   if (typeof servings !== 'number' || !(servings > 0)) throw bad('servings must be a positive number');
+  if (branchRaw === '') throw new HttpError(404, 'branch not found'); // history.line reads '' as the Main line
   const v = history.head(db, recipeId, history.line(db, recipeId, branchRaw));
   const addId = Number(db.prepare('INSERT INTO shop_adds (user_id, recipe_id, version_id, servings) VALUES (?,?,?,?)').run(userId, recipeId, v.id, servings).lastInsertRowid);
   for (const i of v.content.ingredients) {

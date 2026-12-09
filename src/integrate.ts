@@ -4,10 +4,10 @@ import { HttpError } from './http.ts';
 import * as history from './history.ts';
 import { merge, apply, type Choices, type MergeResult } from './merge.ts';
 
-export type Source = { recipeId: number; result: MergeResult; tip: number; moved: () => void };
+export type Incoming = { recipeId: number; result: MergeResult; tip: number; moved: () => void };
 
 // A Branch of this Recipe, merged into its Main line.
-export function fromBranch(db: DatabaseSync, recipeId: number, branchRaw: unknown): Source {
+export function fromBranch(db: DatabaseSync, recipeId: number, branchRaw: unknown): Incoming {
   const bid = history.line(db, recipeId, branchRaw, true)!;
   const tip = history.head(db, recipeId, bid);
   const base = history.get(db, recipeId, history.branchBase(db, bid)).content;
@@ -15,7 +15,7 @@ export function fromBranch(db: DatabaseSync, recipeId: number, branchRaw: unknow
 }
 
 // A Fork's Original. Changes flow only Original -> Fork: base is the Original Version the Fork is caught up to.
-export function fromOriginal(db: DatabaseSync, fork: any): Source {
+export function fromOriginal(db: DatabaseSync, fork: any): Incoming {
   if (!fork.original_id) throw new HttpError(409, fork.original_deleted ? 'original deleted' : 'not a fork');
   const tip = history.head(db, fork.original_id);
   if (tip.id === fork.pulled_version_id) throw new HttpError(409, 'nothing new to pull');
@@ -26,11 +26,11 @@ export function fromOriginal(db: DatabaseSync, fork: any): Source {
   };
 }
 
-export const preview = (s: Source) => ({ changes: s.result.changes, conflicts: s.result.conflicts });
+export const preview = (s: Incoming) => ({ changes: s.result.changes, conflicts: s.result.conflicts });
 
 // Applies the Cook's choices (unresolved Conflicts answer 409 and name each one), saves on the Main line
 // with the source tip as second parent, then moves the pointer.
-export function commit(db: DatabaseSync, s: Source, authorId: number, choices: Choices | undefined, note: unknown) {
+export function commit(db: DatabaseSync, s: Incoming, authorId: number, choices: Choices | undefined, note: unknown) {
   let content;
   try {
     content = apply(s.result, choices);
