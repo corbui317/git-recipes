@@ -57,3 +57,10 @@ test('dropping a Branch that was on the Shopping list and in the Cook log leaves
   assert.deepEqual([shop.body.recipes, shop.body.lines], [[], []]);
   assert.deepEqual((await admin.get(`/api/recipes/${id}/cooklog`)).body, []);
 });
+
+test('adding a Recipe to the Shopping list with an empty branchId is refused', async () => {
+  const { admin } = await adminClient();
+  const { body: { id } } = await admin.post('/api/recipes', pancakes());
+  const r = await admin.post('/api/shopping/recipes', { recipeId: id, servings: 4, branchId: '' });
+  assert.equal(r.status, 404);
+});

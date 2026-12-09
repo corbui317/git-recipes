@@ -202,8 +202,8 @@ export const recipeRoutes: Route[] = [
     history.dropBranch(c.db, r.id, c.params[1]); // cascades to its Versions and whatever pointed at them
     tidyShopping(c.db);
   }],
-  ['GET', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => integrate.preview(branchSource(c))],
-  ['POST', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => integrate.commit(c.db, branchSource(c), c.user!.id, c.body.choices, c.body.note)],
+  ['GET', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => integrate.preview(branchIncoming(c))],
+  ['POST', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => integrate.commit(c.db, branchIncoming(c), c.user!.id, c.body.choices, c.body.note)],
   ['POST', /^\/api\/recipes\/(\d+)\/fork$/, (c) => {
     const orig = loadRecipe(c, c.params[0]);
     const head = history.head(c.db, orig.id);
@@ -214,8 +214,8 @@ export const recipeRoutes: Route[] = [
     history.save(c.db, { recipeId: id, branchId: null, content: head.content, note: `Forked from version ${head.n}`, authorId: c.user!.id });
     return { id, __status: 201 };
   }],
-  ['GET', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.preview(pullSource(c))],
-  ['POST', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.commit(c.db, pullSource(c), c.user!.id, c.body.choices, c.body.note)],
+  ['GET', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.preview(pullIncoming(c))],
+  ['POST', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.commit(c.db, pullIncoming(c), c.user!.id, c.body.choices, c.body.note)],
   ['PUT', /^\/api\/recipes\/(\d+)\/labels$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     requireEdit(c, r);
@@ -250,12 +250,12 @@ export const recipeRoutes: Route[] = [
   }],
 ];
 
-function branchSource(c: Ctx) {
+function branchIncoming(c: Ctx) {
   const r = loadRecipe(c, c.params[0]);
   requireEdit(c, r);
   return integrate.fromBranch(c.db, r.id, c.params[1]);
 }
-function pullSource(c: Ctx) {
+function pullIncoming(c: Ctx) {
   const r = loadRecipe(c, c.params[0]);
   requireEdit(c, r);
   return integrate.fromOriginal(c.db, r);
