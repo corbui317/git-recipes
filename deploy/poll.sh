@@ -1,18 +1,18 @@
 #!/bin/bash
 # Auto-deploy: if the `main` image changed, back up data/, pull, restart, check health.
 # Unhealthy -> restore previous image + data, skip that version for good, notify.
-# Run by launchd every 5 minutes (see com.corbui317.git-recipes.plist).
+# Run by a systemd timer every 5 minutes (see install.sh). Optional NOTIFY_URL (Discord webhook) in .env.
 # Usage: poll.sh [deploy-dir]   (default: folder this script lives in)
 DIR="${1:-$(cd "$(dirname "$0")" && pwd)}"
 IMG=ghcr.io/corbui317/git-recipes:main
 STATE="$DIR/.deploy"
 LOG="$STATE/deploy.log"
 mkdir -p "$STATE" "$DIR/backups"
-export PATH="/usr/local/bin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
 cd "$DIR" || exit 1
+[ -f .env ] && . ./.env
 
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
-notify() { osascript -e "display notification \"$1\" with title \"Git Recipes deploy\"" >/dev/null 2>&1; }
+notify() { [ -n "$NOTIFY_URL" ] && curl -fsS -m 10 -H 'Content-Type: application/json' -d "{\"content\":\"Git Recipes deploy: $1\"}" "$NOTIFY_URL" >/dev/null 2>&1; }
 fail() { log "FAILED: $1"; notify "$1"; }
 
 # One run at a time (mkdir is atomic); a lock older than 30 min is stale.

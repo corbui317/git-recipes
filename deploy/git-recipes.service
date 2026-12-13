@@ -1,0 +1,8 @@
+[Unit]
+Description=Git Recipes auto-deploy check
+After=docker.service
+
+[Service]
+Type=oneshot
+User=__USER__
+ExecStart=/bin/bash __DIR__/poll.sh __DIR__
