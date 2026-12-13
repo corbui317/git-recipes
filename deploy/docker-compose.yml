@@ -1,0 +1,17 @@
+# Git Recipes on your own machine. Follows the `main` image that CI publishes.
+# Run `docker compose up -d` in this folder, then open http://localhost:3001.
+# The first person to sign up becomes the admin. poll.sh keeps it up to date.
+services:
+  git-recipes:
+    image: ghcr.io/corbui317/git-recipes:main
+    container_name: git-recipes
+    ports:
+      - "3001:3000" # change the left number to use another port
+    volumes:
+      - ./data:/data # the whole cookbook is one SQLite file here: back up this folder
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
