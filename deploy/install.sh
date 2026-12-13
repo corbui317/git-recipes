@@ -7,7 +7,8 @@ USER_=${SUDO_USER:?run with sudo from a normal user}
 DIR=/opt/git-recipes
 here=$(cd "$(dirname "$0")" && pwd)
 id -nG "$USER_" | grep -qw docker || usermod -aG docker "$USER_"
-mkdir -p "$DIR"
+docker buildx version >/dev/null 2>&1 || { echo "install docker-buildx-plugin first (poll.sh needs it)"; exit 1; }
+mkdir -p "$DIR/data" # owned by $USER_ (chown below), or poll.sh could not restore a backup into it
 cp "$here/docker-compose.yml" "$here/poll.sh" "$DIR/"
 [ -n "${NOTIFY_URL:-}" ] && echo "NOTIFY_URL='$NOTIFY_URL'" > "$DIR/.env" && chmod 600 "$DIR/.env"
 chown -R "$USER_" "$DIR"

@@ -30,19 +30,24 @@ remote=$(docker buildx imagetools inspect "$IMG" --format '{{.Manifest.Digest}}'
 grep -qx "$remote" "$STATE/skipped" 2>/dev/null && exit 0
 
 log "new image $remote, deploying"
-backup="$DIR/backups/data-$(date +%Y%m%d-%H%M%S)"
-if [ -d data ]; then
-  cp -a data "$backup" || { rm -rf "$backup"; fail "backup failed, deploy aborted"; exit 1; }
-fi
-
 # Keep the running image so we can roll back to it.
 docker tag "$IMG" git-recipes:previous 2>/dev/null && had_prev=1
-
 docker pull -q "$IMG" >/dev/null || { fail "pull failed"; exit 1; }
-docker compose up -d >/dev/null 2>&1
 
+# Stop the app so the SQLite copy is consistent, then back up data/.
+docker compose stop >/dev/null 2>&1
+backup="$DIR/backups/data-$(date +%Y%m%d-%H%M%S)"
+if [ -d data ] && ! cp -a data "$backup"; then
+  rm -rf "$backup"
+  # Point the tag back at the running image, or the next run would save the new one as "previous".
+  [ -n "$had_prev" ] && docker tag git-recipes:previous "$IMG"
+  docker compose start >/dev/null 2>&1
+  fail "backup failed, deploy aborted"; exit 1
+fi
+
+# A failed `up` leaves the old container running and healthy, so it must count as unhealthy.
 healthy=
-for _ in $(seq 24); do
+docker compose up -d >/dev/null 2>&1 && for _ in $(seq 24); do
   [ "$(docker inspect -f '{{.State.Health.Status}}' git-recipes 2>/dev/null)" = healthy ] && healthy=1 && break
   sleep 5
 done

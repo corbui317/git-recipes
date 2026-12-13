@@ -19,6 +19,8 @@ jobs:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # Publish in push order, so an older run can't overwrite `main` with an older image.
+    concurrency: publish
     permissions:
       contents: read
       packages: write
