@@ -55,6 +55,8 @@ ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'system';
 ALTER TABLE users ADD COLUMN email TEXT;
 CREATE UNIQUE INDEX users_email ON users(email) WHERE email IS NOT NULL;
 `,
+  // Server-wide settings (key/value)
+  `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 ];
 
 export function openDb(path: string) {
