@@ -120,7 +120,7 @@ export const recipeRoutes: Route[] = [
       const tags = (c.db.prepare('SELECT tag FROM tags WHERE recipe_id = ? ORDER BY tag').all(r.id) as any[]).map((t) => t.tag);
       const ing = lc(q.get('ingredient'));
       const text = lc(q.get('q'));
-      if (!content.title.toLowerCase().includes(text) && !content.ingredients.some((i) => i.item.toLowerCase().includes(text))) return [];
+      if (![content.title, r.category_name, ...tags, ...content.ingredients.map((i) => i.item)].some((x) => lc(x).includes(text))) return [];
       if (q.get('favourites') === '1' && !mine.has(r.id)) return [];
       if (ing && !content.ingredients.some((i) => i.item.toLowerCase().includes(ing))) return [];
       if (q.get('category') && String(r.category_id) !== q.get('category')) return [];

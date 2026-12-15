@@ -49,3 +49,10 @@ test('search uses the latest Main line Version, not Branches', async () => {
   assert.deepEqual(await titles('q=crepes'), ['Renamed Crepes']);
   assert.deepEqual(await titles('q=blueberry'), []);
 });
+
+test('text search also matches tags and Category names, ignoring case', async () => {
+  const { titles } = await scene();
+  assert.deepEqual(await titles('q=SWEET'), ['Blueberry Pancakes', 'Pancake Tower']);
+  assert.deepEqual(await titles('q=breakfast'), ['Blueberry Pancakes', 'Pancake Tower']);
+  assert.deepEqual(await titles('q=dinner&tag=quick'), ['Pasta Bake']);
+});
