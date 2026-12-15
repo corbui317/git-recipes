@@ -136,7 +136,8 @@ export const authRoutes: Route[] = [
     startSession(c, u.id);
     return { signedIn: true, id: u.id, name: u.name, role: u.role };
   }, true],
-  ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: c.oidc ? { label: c.oidc.cfg.label } : null }), true],
+  ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: c.oidc ? { label: c.oidc.cfg.label } : null,
+    firstSignup: (c.db.prepare('SELECT COUNT(*) n FROM users').get() as any).n === 0 }), true],
   ['GET', /^\/api\/settings\/server$/, (c) => {
     requireAdmin(c);
     return { passwordLogin: passwordLoginOn(c), oidc: { configured: !!c.oidc, label: c.oidc?.cfg.label ?? null } };

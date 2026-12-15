@@ -31,7 +31,7 @@ let me, wake = null;
 const releaseWake = () => { wake?.release?.().catch(() => {}); wake = null; };
 const shell = (html, wide) => {
   const on = (h) => (location.hash.slice(1) === h ? 'on' : '');
-  app.innerHTML = `<nav><a class="brand" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="var(--accent)"/><g stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M11 8v16M11 19c0-4 10-3 10-8"/></g><g fill="var(--accent-ink)"><circle cx="11" cy="8" r="2.6"/><circle cx="11" cy="24" r="2.6"/><circle cx="21" cy="10" r="2.6"/></g></svg>Git Recipes</a>
+  app.innerHTML = `<nav><a class="brand" href="#"><img src="/favicon.svg" alt="">Git Recipes</a>
     <a href="#" class="${location.hash.slice(1) === '' || /^(recipe|cook|edit|new|import)/.test(location.hash.slice(1)) ? 'on' : ''}">Recipes</a><a href="#shopping" class="${on('shopping')}">Shopping list</a>
     <a href="#settings" class="${on('settings')}">Settings</a>
     <button class="link" data-act="logout">Log out</button></nav><main>${html}</main>`;
@@ -48,10 +48,11 @@ async function loginView(msg = '') {
   const showForm = cfg.password || invite || location.hash.includes('password');
   const pwForm = invite
     ? '<button class="primary" data-a="signup">Accept invite</button><p class="foot muted">Already a Cook? <button class="link" data-a="login">Log in</button></p>'
-    : '<button class="primary" data-a="login">Log in</button><p class="foot muted">First person here? <button class="link" data-a="signup">Create the first account</button></p>';
+    : cfg.firstSignup ? '<button class="primary" data-a="signup">Create the first account</button><p class="foot muted">You will be the Admin.</p>'
+    : '<button class="primary" data-a="login">Log in</button><p class="foot muted">New here? Ask your Admin for an invite link.</p>';
   app.innerHTML = `<main class="login"><div class="card">
     <p class="brand"><img src="/favicon.svg" alt="">Git Recipes</p><h1>${invite ? 'You’re invited' : 'Good to see you'}</h1>
-    <p class="muted">${invite ? 'Pick a name and password to join.' : 'Sign in to start cooking.'}</p><p class="err" id="msg" role="status">${esc(err)}</p>
+    <p class="muted">${invite ? 'Pick a name and password to join.' : cfg.firstSignup ? 'Set up your kitchen to get started.' : 'Sign in to start cooking.'}</p><p class="err" id="msg" role="status">${esc(err)}</p>
     ${cfg.oidc ? `<a class="btn primary" href="/api/auth/oidc/start">Sign in with ${esc(cfg.oidc.label)}</a>` : ''}
     ${cfg.oidc && showForm ? '<div class="or">or use your password</div>' : ''}
     ${showForm ? `<form id="f"><label>Name<input name="name" autocomplete="username" required></label>
