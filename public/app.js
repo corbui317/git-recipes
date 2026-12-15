@@ -83,7 +83,7 @@ window.onhashchange = home;
 async function listView() {
   const [all, cats] = await Promise.all([api('GET', '/recipes'), api('GET', '/categories')]);
   const tags = [...new Set(all.flatMap((r) => r.tags))].sort();
-  shell(`<h1>Recipes</h1><form id="s" class="row"><input name="q" type="search" placeholder="Search titles and ingredients" style="flex:1 1 14rem">
+  shell(`<h1>Recipes</h1><form id="s" class="row"><input name="q" type="search" placeholder="Search titles, ingredients, tags, and meals" style="flex:1 1 14rem">
     <select name="category"><option value="">Any category</option>${cats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
     <select name="tag"><option value="">Any tag</option>${tags.map((t) => `<option>${esc(t)}</option>`).join('')}</select>
     <label><input type="checkbox" name="favourites" value="1"> ★ Favourites</label></form>
