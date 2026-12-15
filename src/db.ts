@@ -77,7 +77,7 @@ CREATE TABLE oidc_identities (
 ];
 
 export function openDb(path: string) {
-  const db = new DatabaseSync(path);
+  const db = new DatabaseSync(path, { timeout: 5000 });
   db.exec('PRAGMA foreign_keys = ON'); // per connection, and a no-op inside a transaction
   const done = (db.prepare('PRAGMA user_version').get() as any).user_version as number;
   if (done === 0 && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'users'").get())

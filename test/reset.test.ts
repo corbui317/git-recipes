@@ -92,3 +92,11 @@ test('owner CLI', async () => {
   db.prepare("INSERT INTO oidc_identities VALUES (?, 'i', 's', 'm', NULL, NULL, '[]', 'now')").run(bob.id);
   assert.match(runOwner(db, ['make-admin', 'bob'], {}).out, /warning/);
 });
+
+test('removing a Cook cancels their link; a restore does not revive it', async () => {
+  const { t, admin, bob } = await fixture();
+  const token = tok(await admin.post(`/api/users/${bob.id}/reset`));
+  await admin.del(`/api/users/${bob.id}`);
+  await admin.post(`/api/users/${bob.id}/restore`);
+  assert.equal((await t.client().get(`/api/reset/${token}`)).status, 404);
+});

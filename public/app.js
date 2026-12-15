@@ -86,7 +86,7 @@ async function resetView(msg = '') {
     if (v.password !== v.confirm) return resetView('The two passwords don’t match.');
     try {
       const r = await api('POST', `/reset/${encodeURIComponent(token)}`, { password: v.password });
-      location.hash = '';
+      history.replaceState(null, '', location.pathname); // no hashchange, so home() can't race the note below
       if (r.signedIn) home();
       else loginView('Password saved. Sign in with your provider.');
     } catch (err) { resetView(err.message); }
@@ -371,7 +371,8 @@ async function settingsView(msg = '') {
       const { link } = await api('POST', `/users/${b.dataset.id}/reset`).catch((e) => { settingsView(e.message); return {}; });
       if (link) $('rlink').innerHTML = `Send this link to the Cook (works once, for 1 hour): <input readonly value="${esc(location.origin + link)}"> <button data-act="cp">Copy</button>`;
     },
-    cp: (b) => navigator.clipboard?.writeText(b.previousElementSibling.value).then(() => { b.textContent = 'Copied'; }),
+    // clipboard needs HTTPS; on plain HTTP just select the link so Ctrl/Cmd+C works
+    cp: (b) => { const i = b.previousElementSibling; i.select(); (navigator.clipboard?.writeText(i.value) ?? Promise.reject()).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Press Ctrl+C'; }); },
     rm: (b) => confirm('Remove this Cook? Their recipes stay.') && run(api('DELETE', `/users/${b.dataset.id}`)),
     ren: (b) => { const name = prompt('New name'); if (name) return run(api('PATCH', `/categories/${b.dataset.id}`, { name })); },
     dc: (b) => confirm('Delete this category? Recipes in it keep no category.') && run(api('DELETE', `/categories/${b.dataset.id}`)),

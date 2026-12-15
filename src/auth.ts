@@ -168,6 +168,7 @@ export const authRoutes: Route[] = [
     if (u && !u.removed && u.role === 'admin' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
     c.db.prepare('UPDATE users SET removed = 1 WHERE id = ?').run(id);
     c.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+    c.db.prepare('DELETE FROM reset_tokens WHERE user_id = ?').run(id); // a restore must not revive an old link
   }],
   ['POST', /^\/api\/users\/(\d+)\/restore$/, (c) => {
     requireAdmin(c);
