@@ -22,3 +22,7 @@ Every 5 minutes `poll.sh` checks whether the `main` image changed. If so it:
 
 Log: `/opt/git-recipes/.deploy/deploy.log`. If Docker is not running it logs one line and tries again later.
 To retry a skipped version, delete its line from `.deploy/skipped`. Check the timer with `systemctl list-timers git-recipes.timer`.
+
+## Sign-in
+
+Passwords work with no extra setup. To add HTTPS (Tailscale Serve) and sign-in through Authentik, Authelia or Pocket ID, see `docs/sign-in.md`. The OIDC and `PUBLIC_URL` variables are passed through by `docker-compose.yml` and saved by `install.sh` in `/opt/git-recipes/.env`.

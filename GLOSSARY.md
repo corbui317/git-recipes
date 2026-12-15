@@ -57,8 +57,16 @@ A person with an account on a Git Recipes server. Every **Cook** can see every *
 _Avoid_: User, member, chef
 
 **Admin**:
-The first **Cook** to sign up on a fresh server. Invites and removes every other **Cook** (nobody can sign up on their own) and can manage, or delete, any **Recipe**.
+A **Cook** who runs the server side of Git Recipes. The first **Cook** to sign up is one, and there can be several: an **Admin** can make a password **Cook** an **Admin** (or back), and with OIDC the provider's Admin group decides. The last **Admin** can never be demoted or removed. Invites and removes **Cooks** (password sign-up needs an invite), keeps the **Categories**, sets Settings for the whole server, and can manage, or delete, any **Recipe**.
 _Avoid_: Superuser, root
+
+**Settings**:
+The page where a **Cook** manages their own account (theme, name, email, password, linked sign-in) and an **Admin** also manages the server (**Cooks** and their roles, invites, **Categories**, whether password sign-in shows).
+_Avoid_: Preferences, profile, admin page
+
+**Sign-in provider**:
+The identity service (Authentik, Authelia or Pocket ID) a server can be pointed at so **Cooks** sign in with it instead of a password. It decides who may sign in and, through its groups, who is an **Admin**. One per server.
+_Avoid_: SSO, login service
 
 **Owner**:
 The **Cook** who created a **Recipe** (or its **Fork**) and controls who may change it.

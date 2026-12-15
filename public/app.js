@@ -21,30 +21,38 @@ app.addEventListener('click', (e) => {
 });
 const submit = (id, fn) => { $(id).onsubmit = (e) => { e.preventDefault(); Promise.resolve(fn(Object.fromEntries(new FormData(e.target)), e)).catch(fail); }; };
 
-// ---- dark mode: follows the device until toggled, then remembered on this device ----
-const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
-const toggleTheme = () => {
-  const t = isDark() ? 'light' : 'dark';
+// ---- theme: the Cook's choice (light, dark or system) is saved on their account and cached here so the page never flashes ----
+const applyTheme = (t) => {
   localStorage.setItem('theme', t);
-  document.documentElement.dataset.theme = t;
-  $('theme').textContent = isDark() ? '☀' : '☾';
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
 };
 
 let me, wake = null;
 const releaseWake = () => { wake?.release?.().catch(() => {}); wake = null; };
 const shell = (html, wide) => {
-  app.innerHTML = `<nav><a class="brand" href="#">Git Recipes</a><a href="#">Recipes</a><a href="#shopping">Shopping list</a>
-    ${me?.role === 'admin' ? '<a href="#admin">Cooks</a>' : ''}<button class="link" id="theme" data-act="theme" title="Dark mode" aria-label="Toggle dark mode">${isDark() ? '☀' : '☾'}</button>
+  const on = (h) => (location.hash.slice(1) === h ? 'on' : '');
+  app.innerHTML = `<nav><a class="brand" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="var(--accent)"/><g stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M11 8v16M11 19c0-4 10-3 10-8"/></g><g fill="var(--accent-ink)"><circle cx="11" cy="8" r="2.6"/><circle cx="11" cy="24" r="2.6"/><circle cx="21" cy="10" r="2.6"/></g></svg>Git Recipes</a>
+    <a href="#" class="${location.hash.slice(1) === '' || /^(recipe|cook|edit|new|import)/.test(location.hash.slice(1)) ? 'on' : ''}">Recipes</a><a href="#shopping" class="${on('shopping')}">Shopping list</a>
+    <a href="#settings" class="${on('settings')}">Settings</a>
     <button class="link" data-act="logout">Log out</button></nav><main>${html}</main>`;
   app.onchange = app.ondragstart = app.ondragover = app.ondrop = null;
-  acts = { theme: toggleTheme, logout: async () => { await api('POST', '/logout'); loginView(); } };
+  acts = { logout: async () => { await api('POST', '/logout'); loginView(); } };
 };
 
 async function loginView(msg = '') {
   const invite = new URLSearchParams(location.hash.slice(1)).get('invite');
-  app.innerHTML = `<main><h1>Git Recipes</h1><p class="err" id="msg">${esc(msg)}</p>
-    <form id="f" class="stack"><input name="name" placeholder="Name" required><input name="password" type="password" placeholder="Password" required>
-    <button class="primary" data-a="login">Log in</button><button data-a="signup">${invite ? 'Accept invite' : 'Sign up (first person only)'}</button></form></main>`;
+  const cfg = await api('GET', '/auth/config').catch(() => ({ password: true }));
+  // With password sign-in turned off the form stays tucked behind a link (Admins, and invite sign-up, still need it).
+  const err = msg || new URLSearchParams(location.hash.slice(1)).get('oidc_error') || '';
+  if (location.hash.includes('oidc_error')) history.replaceState(null, '', location.pathname);
+  const showForm = cfg.password || invite || location.hash.includes('password');
+  app.innerHTML = `<main><h1>Git Recipes</h1><p class="err" id="msg">${esc(err)}</p>
+    ${cfg.oidc ? `<p><a class="btn primary" href="/api/auth/oidc/start">Sign in with ${esc(cfg.oidc.label)}</a></p>` : ''}
+    ${showForm ? `<form id="f" class="stack"><input name="name" placeholder="Name" required><input name="password" type="password" placeholder="Password" required>
+    <button class="primary" data-a="login">Log in</button><button data-a="signup">${invite ? 'Accept invite' : 'Sign up (first person only)'}</button></form>`
+      : '<p><button class="link" data-act="pwd">Sign in with password</button></p>'}</main>`;
+  acts = { pwd: () => { location.hash = 'password'; loginView(); } };
+  if (!showForm) return;
   $('f').onsubmit = async (e) => {
     e.preventDefault();
     try {
@@ -57,14 +65,15 @@ async function loginView(msg = '') {
 
 const amount = (i) => (i.qty != null ? `${i.qty}${i.unit ? ' ' + i.unit : ''}` : i.text || '');
 const mins = (c) => `Prep ${c.prepMinutes ?? '–'} min · Cook ${c.cookMinutes ?? '–'} min · Serves ${c.servings}`;
-const ingredientsHtml = (c) => `<ul>${c.ingredients.map((i) => `<li>${esc(amount(i))} ${esc(i.item)}</li>`).join('')}</ul>`;
-const stepsHtml = (c) => `<ol>${c.steps.map((s) => `<li>${esc(s.text)}</li>`).join('')}</ol>`;
+const ingredientsHtml = (c) => `<ul>${c.ingredients.map((i) => `<li><span class="amt">${esc(amount(i))}</span> ${esc(i.item)}</li>`).join('')}</ul>`;
+const stepsHtml = (c) => `<ol class="steps">${c.steps.map((s) => `<li>${esc(s.text)}</li>`).join('')}</ol>`;
 const pageHtml = (c) => `<p class="muted">${mins(c)}</p><div class="cols"><div><h2>Ingredients</h2>${ingredientsHtml(c)}</div><div><h2>Steps</h2>${stepsHtml(c)}</div></div>${c.notes ? `<p><b>Notes.</b> ${esc(c.notes)}</p>` : ''}`;
 const coverUrl = (id, at) => `/api/recipes/${id}/cover?v=${at}`;
 
 async function home() {
   releaseWake();
   try { me = await api('GET', '/me'); } catch { return loginView(); }
+  applyTheme(me.theme);
   const h = location.hash.slice(1), [path, qs] = h.split('?'), q = new URLSearchParams(qs || '');
   if (path.startsWith('recipe/')) return recipeView(path.split('/')[1], q);
   if (path.startsWith('cook/')) return cookView(path.split('/')[1], q);
@@ -72,7 +81,7 @@ async function home() {
   if (path === 'new') return editView(null);
   if (path === 'import') return importView();
   if (path === 'shopping') return shoppingView();
-  if (path === 'admin' && me.role === 'admin') return adminView();
+  if (path === 'settings') return settingsView();
   return listView();
 }
 window.onhashchange = home;
@@ -81,7 +90,7 @@ window.onhashchange = home;
 async function listView() {
   const [all, cats] = await Promise.all([api('GET', '/recipes'), api('GET', '/categories')]);
   const tags = [...new Set(all.flatMap((r) => r.tags))].sort();
-  shell(`<h1>Recipes</h1><form id="s" class="row"><input name="q" type="search" placeholder="Search titles and ingredients" style="flex:1 1 14rem">
+  shell(`<h1>Recipes</h1><form id="s" class="row"><input name="q" type="search" placeholder="Search titles, ingredients, tags, and meals" style="flex:1 1 14rem">
     <select name="category"><option value="">Any category</option>${cats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
     <select name="tag"><option value="">Any tag</option>${tags.map((t) => `<option>${esc(t)}</option>`).join('')}</select>
     <label><input type="checkbox" name="favourites" value="1"> ★ Favourites</label></form>
@@ -297,15 +306,35 @@ function sideBySide(changes, pick) {
     ${pick && !c.conflict ? `<select data-key="${esc(c.key)}"><option value="theirs">take</option><option value="ours">skip</option></select>` : ''}</div>`).join('');
 }
 
-async function adminView(msg = '') {
-  const [cooks, cats] = await Promise.all([api('GET', '/users'), api('GET', '/categories')]);
-  shell(`<h1>Cooks and categories</h1><p class="err" id="msg">${esc(msg)}</p>
-    <h2>Cooks</h2><ul>${cooks.map((u) => `<li>${esc(u.name)} (${u.role}) ${u.id !== me.id ? `<button class="link" data-act="rm" data-id="${u.id}">remove</button>` : ''}</li>`).join('')}</ul>
-    <button data-act="inv">Create invite link</button><p id="link"></p>
-    <h2>Categories</h2><ul>${cats.map((k) => `<li>${esc(k.name)} <button class="link" data-act="ren" data-id="${k.id}">rename</button> <button class="link" data-act="dc" data-id="${k.id}">delete</button></li>`).join('')}</ul>
-    <form id="cat" class="row"><input name="name" placeholder="New category" required><button>Add category</button></form>`);
-  const run = (p) => p.then(() => adminView()).catch((e) => adminView(e.message));
+async function settingsView(msg = '') {
+  const admin = me.role === 'admin', [cooks, cats, srv] = admin ? await Promise.all([api('GET', '/users?removed=1'), api('GET', '/categories'), api('GET', '/settings/server')]) : [];
+  shell(`<h1>Settings</h1><p class="err" id="msg">${esc(msg)}</p>
+    <h2>You</h2><div class="panel stack">
+      <form id="th" class="row"><label>Theme <select name="theme">${[['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${v === me.theme ? 'selected' : ''}>${l}</option>`).join('')}</select></label></form>
+      <form id="pf" class="row"><input name="name" aria-label="Display name" value="${esc(me.name)}" required><input name="email" type="email" aria-label="Email (optional)" placeholder="Email (optional)" value="${esc(me.email || '')}"><button>Save profile</button></form>
+      ${me.hasPassword ? `<form id="pw" class="row"><input name="current" type="password" placeholder="Current password" required><input name="next" type="password" placeholder="New password" required><button>Change password</button></form>` : ''}
+      ${me.oidc.configured ? (me.oidc.linked ? `<p>Signed in through ${esc(me.oidc.label)} as ${esc(me.oidc.linked.email || me.oidc.linked.name || 'your provider account')}. Last sign-in ${esc(me.oidc.linked.lastLogin.slice(0, 16).replace('T', ' '))} UTC.</p>` : `<p><a class="btn" href="/api/auth/oidc/start?link=1">Link sign-in</a> <span class="muted">Connect your ${esc(me.oidc.label)} account to this Cook.</span></p>`) : ''}
+      ${me.oidc.linked ? `<p class="muted">Your role is set by ${esc(me.oidc.label)}: ${me.role === 'admin' ? 'Admin' : 'Cook'}.</p>` : ''}
+    </div>
+    ${admin ? `<h2>Server</h2><div class="panel"><h3>Cooks</h3><ul>${cooks.map((u) => `<li>${esc(u.name)} ${u.removed ? '<span class="muted">(removed)</span> <button class="link" data-act="restore" data-id="' + u.id + '">restore</button>'
+        : u.oidc ? `<span class="muted">${u.role === 'admin' ? 'Admin' : 'Cook'} · set by the provider</span>${u.id !== me.id ? ` <button class="link" data-act="rm" data-id="${u.id}">remove</button>` : ''}`
+        : `<select data-role="${u.id}" aria-label="Role of ${esc(u.name)}"><option value="cook" ${u.role === 'cook' ? 'selected' : ''}>Cook</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select>${u.id !== me.id ? ` <button class="link" data-act="rm" data-id="${u.id}">remove</button>` : ''}`}</li>`).join('')}</ul>
+      <button data-act="inv">Create invite link</button><p id="link"></p>
+      <h3>Sign-in</h3><label><input type="checkbox" id="pwoff" ${srv.passwordLogin ? '' : 'checked'}> Hide the password form on the sign-in page (Admins can still use it)</label>
+      <p class="muted">OIDC: ${srv.oidc.configured ? 'on, button says “Sign in with ' + esc(srv.oidc.label) + '”' : 'not configured'}</p>
+      <h3>Categories</h3><ul>${cats.map((k) => `<li>${esc(k.name)} <button class="link" data-act="ren" data-id="${k.id}">rename</button> <button class="link" data-act="dc" data-id="${k.id}">delete</button></li>`).join('')}</ul>
+      <form id="cat" class="row"><input name="name" placeholder="New category" required><button>Add category</button></form></div>` : ''}`);
+  const run = (p) => p.then(() => settingsView()).catch((e) => settingsView(e.message));
+  $('th').onchange = (e) => api('PATCH', '/me', { theme: e.target.value }).then((u) => { me.theme = u.theme; applyTheme(u.theme); }).catch(fail);
+  submit('pf', async (v) => { me = await api('PATCH', '/me', v); settingsView('Saved'); });
+  if ($('pw')) submit('pw', (v) => api('POST', '/me/password', v).then(() => settingsView('Password changed'), (e) => settingsView(e.message)));
+  if (!admin) return;
+  app.onchange = (e) => {
+    if (e.target.dataset.role) run(api('PATCH', `/users/${e.target.dataset.role}`, { role: e.target.value }));
+    if (e.target.id === 'pwoff') run(api('PATCH', '/settings/server', { passwordLogin: !e.target.checked }));
+  };
   Object.assign(acts, {
+    restore: (b) => run(api('POST', `/users/${b.dataset.id}/restore`)),
     inv: async () => { const { link } = await api('POST', '/invites'); $('link').innerHTML = `Send this link to the new Cook: <input readonly value="${esc(location.origin + link)}">`; },
     rm: (b) => confirm('Remove this Cook? Their recipes stay.') && run(api('DELETE', `/users/${b.dataset.id}`)),
     ren: (b) => { const name = prompt('New name'); if (name) return run(api('PATCH', `/categories/${b.dataset.id}`, { name })); },

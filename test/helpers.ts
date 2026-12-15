@@ -5,7 +5,8 @@ import { createApp } from '../src/app.ts';
 
 // A client acts like one browser: it keeps its own session cookie.
 export class Client {
-  cookie = '';
+  jar = new Map<string, string>();
+  get cookie() { return [...this.jar].map(([k, v]) => `${k}=${v}`).join('; '); }
   app: { fetch(r: Request): Promise<Response> };
   constructor(app: { fetch(r: Request): Promise<Response> }) {
     this.app = app;
@@ -17,8 +18,10 @@ export class Client {
     const res = await this.app.fetch(
       new Request('http://test' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }),
     );
-    const set = res.headers.get('set-cookie');
-    if (set) this.cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0];
+    for (const set of res.headers.getSetCookie()) {
+      const [k, v] = set.split(';')[0].split('=');
+      if (v) this.jar.set(k, v); else this.jar.delete(k);
+    }
     const text = await res.text();
     let json: any = text;
     try { json = JSON.parse(text); } catch {}
@@ -36,8 +39,8 @@ export class Client {
 }
 
 // Fresh SQLite file per call.
-export function setup(net: Parameters<typeof createApp>[1] = {}) {
-  const app = createApp(join(mkdtempSync(join(tmpdir(), 'gr-')), 'test.db'), net);
+export function setup(net: Parameters<typeof createApp>[1] = {}, env: Record<string, string> = {}) {
+  const app = createApp(join(mkdtempSync(join(tmpdir(), 'gr-')), 'test.db'), net, env);
   const client = () => new Client(app);
   return { app, client };
 }
