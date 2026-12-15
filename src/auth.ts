@@ -24,7 +24,7 @@ const me = (c: Ctx) => {
 
 // The Admin switch hides password sign-in for Cooks; Admins can always use their password.
 const passwordLoginOn = (c: Ctx) => (c.db.prepare("SELECT value FROM settings WHERE key = 'password_login'").get() as any)?.value !== 'off';
-const activeAdmins = (c: Ctx) => (c.db.prepare("SELECT COUNT(*) n FROM users WHERE role = 'admin' AND removed = 0").get() as any).n as number;
+export const activeAdmins = (db: Ctx['db']) => (db.prepare("SELECT COUNT(*) n FROM users WHERE role = 'admin' AND removed = 0").get() as any).n as number;
 
 export const requireAdmin = (c: Ctx) => {
   if (c.user!.role !== 'admin') throw new HttpError(403, 'admin only');
@@ -48,8 +48,9 @@ export const authRoutes: Route[] = [
   }, true],
   ['POST', /^\/api\/login$/, (c) => {
     const u = c.db.prepare('SELECT * FROM users WHERE name = ? AND removed = 0').get(c.body.name) as any;
-    if (u && !passwordLoginOn(c) && u.role !== 'admin') throw new HttpError(403, 'password sign-in is turned off on this server');
     if (!u || !u.password || !c.body.password || !check(c.body.password, u.password)) throw new HttpError(401, 'wrong name or password');
+    // checked after the password so a wrong guess never tells which names exist
+    if (!passwordLoginOn(c) && u.role !== 'admin') throw new HttpError(403, 'password sign-in is turned off on this server');
     startSession(c, u.id);
     return { id: u.id, name: u.name, role: u.role };
   }, true],
@@ -114,7 +115,7 @@ export const authRoutes: Route[] = [
     const u = c.db.prepare('SELECT role, removed FROM users WHERE id = ?').get(id) as any;
     if (!u || u.removed) throw new HttpError(404, 'cook not found');
     if (c.db.prepare('SELECT 1 FROM oidc_identities WHERE user_id = ?').get(id)) throw new HttpError(409, 'this role is set by the sign-in provider');
-    if (u.role === 'admin' && role === 'cook' && activeAdmins(c) <= 1) throw new HttpError(409, 'there must be at least one Admin');
+    if (u.role === 'admin' && role === 'cook' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
     c.db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, id);
   }],
   ['DELETE', /^\/api\/users\/(\d+)$/, (c) => {
@@ -122,7 +123,7 @@ export const authRoutes: Route[] = [
     const id = Number(c.params[0]);
     if (id === c.user!.id) throw new HttpError(400, 'cannot remove yourself');
     const u = c.db.prepare('SELECT role, removed FROM users WHERE id = ?').get(id) as any;
-    if (u && !u.removed && u.role === 'admin' && activeAdmins(c) <= 1) throw new HttpError(409, 'there must be at least one Admin');
+    if (u && !u.removed && u.role === 'admin' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
     c.db.prepare('UPDATE users SET removed = 1 WHERE id = ?').run(id);
     c.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
   }],

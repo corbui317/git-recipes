@@ -12,10 +12,16 @@ docker buildx version >/dev/null 2>&1 || { echo "install docker-buildx-plugin fi
 mkdir -p "$DIR/data" # owned by $USER_ (chown below), or poll.sh could not restore a backup into it
 cp "$here/docker-compose.yml" "$here/poll.sh" "$DIR/"
 VARS="NOTIFY_URL PUBLIC_URL OIDC_ISSUER OIDC_CLIENT_ID OIDC_CLIENT_SECRET OIDC_LABEL OIDC_ADMIN_GROUP OIDC_USER_GROUP OIDC_GROUPS_CLAIM OIDC_MATCH_CLAIM"
+# Keep what an earlier run saved: only the variables set on this run are replaced.
+touch "$DIR/.env"
 for v in $VARS; do
-  [ -n "${!v:-}" ] && { [ -f "$DIR/.env.new" ] || : > "$DIR/.env.new"; printf "%s='%s'\n" "$v" "${!v}" >> "$DIR/.env.new"; }
+  if [ -n "${!v:-}" ]; then
+    grep -v "^$v=" "$DIR/.env" > "$DIR/.env.new" || true
+    printf "%s='%s'\n" "$v" "${!v}" >> "$DIR/.env.new"
+    mv "$DIR/.env.new" "$DIR/.env"
+  fi
 done
-[ -f "$DIR/.env.new" ] && chmod 600 "$DIR/.env.new" && mv "$DIR/.env.new" "$DIR/.env"
+chmod 600 "$DIR/.env"
 chown -R "$USER_" "$DIR"
 for f in git-recipes.service git-recipes.timer; do
   sed -e "s#__DIR__#$DIR#g" -e "s#__USER__#$USER_#g" "$here/$f" > "/etc/systemd/system/$f"

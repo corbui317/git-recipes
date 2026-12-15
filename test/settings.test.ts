@@ -44,8 +44,12 @@ test('a database at the previous step upgrades in place and keeps its Cooks', ()
   const old = new DatabaseSync(path);
   old.exec(MIGRATIONS[0]);
   old.exec('PRAGMA user_version = 1');
-  old.prepare("INSERT INTO users (name, password, role) VALUES ('amy', 'x:y', 'admin')").run();
+  old.prepare("INSERT INTO users (name, password, role, removed) VALUES ('amy', 'x:y', 'admin', 0), ('gone', 'p:q', 'cook', 1)").run();
+  old.prepare("INSERT INTO recipes (owner_id) VALUES (1)").run();
   old.close();
   const db = createApp(path).db;
-  assert.deepEqual({ ...db.prepare('SELECT name, theme, email FROM users').get() }, { name: 'amy', theme: 'system', email: null });
+  assert.deepEqual(db.prepare('SELECT id, name, password, role, removed, theme, email FROM users ORDER BY id').all().map((r) => ({ ...r })), [
+    { id: 1, name: 'amy', password: 'x:y', role: 'admin', removed: 0, theme: 'system', email: null },
+    { id: 2, name: 'gone', password: 'p:q', role: 'cook', removed: 1, theme: 'system', email: null }]);
+  assert.equal((db.prepare('SELECT COUNT(*) n FROM recipes').get() as any).n, 1);
 });

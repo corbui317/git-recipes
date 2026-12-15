@@ -160,15 +160,25 @@ test('linking needs a signed-in Cook', async () => {
   assert.equal((await t.client().get('/api/auth/oidc/start?link=1')).status, 401);
 });
 
-test('email matching links an unlinked Cook with the same saved email when verified, and refuses when unverified', async () => {
+test('a saved email never links a Cook to a provider account: the provider user gets their own Cook', async () => {
   const { t, signIn } = world({ OIDC_MATCH_CLAIM: 'email' });
   const { admin } = await adminClient(t);
-  await admin.patch('/api/me', { email: 'amy@x.io' });
+  await admin.patch('/api/me', { email: 'amy@x.io' }); // typed in, never verified
   assert.match(location(await signIn(t.client(), { ...amy, email_verified: false })), /not verified/);
   const c = t.client();
-  assert.equal(location(await signIn(c, amy)), '/#');
-  assert.equal((await c.get('/api/me')).body.name, 'admin');
+  assert.equal(location(await signIn(c, { ...amy, groups: ['recipes-admins'] })), '/#');
+  const me = (await c.get('/api/me')).body;
+  assert.notEqual(me.name, 'admin');
+  assert.equal(me.hasPassword, false);
   const again = t.client();
-  await signIn(again, amy);
-  assert.equal((await again.get('/api/me')).body.name, 'admin');
+  await signIn(again, { ...amy, groups: ['recipes-admins'] });
+  assert.equal((await again.get('/api/me')).body.id, me.id);
+});
+
+test('a stray OIDC_LABEL alone leaves OIDC off; an unreachable provider shows on the sign-in page', async () => {
+  assert.equal(createApp(':memory:', {}, { OIDC_LABEL: 'x' }).fetch !== undefined, true);
+  const t = setup({ fetch: (async () => { throw new Error('down'); }) as any }, oidcEnv());
+  const r = await t.client().get('/api/auth/oidc/start');
+  assert.equal(r.status, 302);
+  assert.match(location(r), /Cannot reach/);
 });

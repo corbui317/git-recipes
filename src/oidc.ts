@@ -1,19 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import * as client from 'openid-client';
 import { HttpError, type Ctx, type Route } from './app.ts';
-import { startSession } from './auth.ts';
+import { startSession, activeAdmins } from './auth.ts';
 import type { Net } from './import.ts';
 
 export type OidcConfig = {
   publicUrl: string; issuer: string; clientId: string; clientSecret: string; label: string;
   matchClaim: 'sub' | 'email'; adminGroup?: string; userGroup?: string; groupsClaim: string;
 };
+// shortcut: sign-in flows live in memory, so a restart mid sign-in fails it (one instance, ADR 0001); move to a table if that changes
 export type Oidc = { cfg: OidcConfig; discover: () => Promise<client.Configuration>; flows: Map<string, Flow> };
 type Flow = { state: string; nonce: string; verifier: string; linkUserId: number | null; exp: number };
 
-// OIDC is off unless an OIDC_* variable is set; a half-set-up config is an error, not a silent "off".
+// OIDC is off unless the issuer, client id or secret is set; a half-set-up config is an error, not a silent "off".
 export function oidcFromEnv(env: Record<string, string | undefined>): OidcConfig | null {
-  if (!Object.keys(env).some((k) => k.startsWith('OIDC_') && env[k])) return null;
+  if (!env.OIDC_ISSUER && !env.OIDC_CLIENT_ID && !env.OIDC_CLIENT_SECRET) return null;
   const missing = ['PUBLIC_URL', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET'].filter((k) => !env[k]);
   if (missing.length) throw new Error(`OIDC is only partly set up: also set ${missing.join(', ')}`);
   if (!env.OIDC_ADMIN_GROUP && !env.OIDC_USER_GROUP) throw new Error('OIDC needs OIDC_ADMIN_GROUP and/or OIDC_USER_GROUP, or nobody could sign in');
@@ -22,7 +23,7 @@ export function oidcFromEnv(env: Record<string, string | undefined>): OidcConfig
   try { new URL(env.PUBLIC_URL!); new URL(env.OIDC_ISSUER!); } catch { throw new Error('PUBLIC_URL and OIDC_ISSUER must be full URLs'); }
   return {
     publicUrl: env.PUBLIC_URL!.replace(/\/+$/, ''), issuer: env.OIDC_ISSUER!, clientId: env.OIDC_CLIENT_ID!, clientSecret: env.OIDC_CLIENT_SECRET!,
-    label: env.OIDC_LABEL || 'single sign-on', matchClaim, adminGroup: env.OIDC_ADMIN_GROUP || undefined, userGroup: env.OIDC_USER_GROUP || undefined,
+    label: env.OIDC_LABEL || 'your provider', matchClaim, adminGroup: env.OIDC_ADMIN_GROUP || undefined, userGroup: env.OIDC_USER_GROUP || undefined,
     groupsClaim: env.OIDC_GROUPS_CLAIM || 'groups',
   };
 }
@@ -51,7 +52,8 @@ export const oidcRoutes: Route[] = [
     if (!o) throw new HttpError(404, 'OIDC is not set up');
     const link = c.url.searchParams.get('link') === '1';
     if (link && !c.user) throw new HttpError(401, 'login required');
-    const config = await o.discover().catch(() => { throw new HttpError(502, 'cannot reach the sign-in provider'); });
+    let config;
+    try { config = await o.discover(); } catch { return refuse(c, 'Cannot reach the sign-in provider. Please try again later.'); } // a page navigation, so show it on the sign-in page
     const id = randomBytes(16).toString('hex');
     const flow: Flow = { state: client.randomState(), nonce: client.randomNonce(), verifier: client.randomPKCECodeVerifier(), linkUserId: link ? c.user!.id : null, exp: Date.now() + 10 * 60_000 };
     for (const [k, f] of o.flows) if (f.exp < Date.now()) o.flows.delete(k);
@@ -105,14 +107,13 @@ function finish(c: Ctx, o: Oidc, claims: Record<string, unknown>, linkUserId: nu
     userId = linkUserId;
   } else if (byIdentity) userId = byIdentity.user_id;
   else {
-    // Email matching: a Cook with this saved email and no linked account takes it over (verified email only, checked above)
-    const byEmail = cfg.matchClaim === 'email' && db.prepare('SELECT id FROM users WHERE email = ? AND id NOT IN (SELECT user_id FROM oidc_identities)').get(matchValue) as any;
-    userId = byEmail ? byEmail.id : newCook(c, claims, sub, role);
+    // Never link to a Cook by their saved email: Cooks type that in unverified. Existing Cooks join through "Link sign-in".
+    userId = newCook(c, claims, sub, role);
   }
   const user = db.prepare('SELECT removed, role FROM users WHERE id = ?').get(userId) as any;
   if (user.removed) return refuse(c, 'This account has been removed. Ask the Admin to restore it.');
-  // shortcut: the provider cannot demote the last active Admin (it would lock everyone out); it is applied once another Admin exists
-  const lastAdmin = user.role === 'admin' && role === 'cook' && (db.prepare("SELECT COUNT(*) n FROM users WHERE role = 'admin' AND removed = 0").get() as any).n <= 1;
+  // The provider cannot demote the last active Admin: that would lock everyone out. It applies once another Admin exists.
+  const lastAdmin = user.role === 'admin' && role === 'cook' && activeAdmins(db) <= 1;
   if (!lastAdmin) db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, userId);
   db.prepare(`INSERT INTO oidc_identities (user_id, issuer, subject, match_value, email, name, groups, last_login) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET issuer = excluded.issuer, subject = excluded.subject, match_value = excluded.match_value, email = excluded.email,

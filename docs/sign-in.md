@@ -1,6 +1,6 @@
 # Sign-in: HTTPS, passwords and OIDC
 
-Out of the box everyone signs in with a name and password (the first person to sign up is the Admin, everyone else needs an invite). You can also let people sign in with the identity provider you already run: Authentik, Authelia or Pocket ID. Everything here is optional.
+Out of the box everyone signs in with a name and password (the first person to sign up is the Admin, everyone else needs an invite). You can also let people sign in with the sign-in provider you already run: Authentik, Authelia or Pocket ID. Everything here is optional.
 
 ## HTTPS with Tailscale Serve
 
@@ -20,19 +20,19 @@ Set `PUBLIC_URL` to that address, for example `https://worth-server.tail1234.ts.
 | `PUBLIC_URL` | The address people use, no trailing slash. Needed for OIDC. |
 | `OIDC_ISSUER` | The provider's issuer URL (the page `/.well-known/openid-configuration` lives under it). |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | From the provider. The secret lives only here, never in the database or the UI. |
-| `OIDC_LABEL` | Text for the button: "Sign in with *label*". Default `single sign-on`. |
+| `OIDC_LABEL` | Text for the button: "Sign in with *label*". Default `your provider`. |
 | `OIDC_ADMIN_GROUP` | Members become Admins. |
 | `OIDC_USER_GROUP` | Members become Cooks. Someone in neither group is refused. At least one of the two must be set. |
 | `OIDC_GROUPS_CLAIM` | Where the groups are in the token. Default `groups`. |
-| `OIDC_MATCH_CLAIM` | `sub` (default) or `email`. With `email`, a sign-in matches only when the provider says the email is verified, and a Cook with that saved email and no linked account is linked on first sign-in. |
+| `OIDC_MATCH_CLAIM` | `sub` (default) or `email`. With `email`, a sign-in is accepted only when the provider says the email is verified, and the verified email is what identifies the Cook. A Cook's own saved email is never used to link accounts, because Cooks type it in unverified. |
 
-OIDC turns on only when `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` are all set and at least one group is named; a half-set-up config stops the app at start with a message saying what is missing. On the Ubuntu server, pass them to the installer (`sudo -E ./install.sh`) or put them in `/opt/git-recipes/.env`, then `docker compose up -d`.
+OIDC turns on only when `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` are all set and at least one group is named. If you set some of the issuer, client ID and secret but not the rest, the app stops at start with a message saying what is missing (so a typo can't silently leave password-only sign-in); other `OIDC_*` variables alone are ignored. On the Ubuntu server, pass them to the installer (`sudo -E ./install.sh`) or put them in `/opt/git-recipes/.env`, then `docker compose up -d`.
 
 ## How it behaves
 
 - Roles come from the groups on every sign-in. An OIDC Cook's role shows read-only on Settings. The provider cannot demote the last active Admin.
 - The first sign-in creates a Cook named from `preferred_username`, then `name`, then `sub` (a number is added if the name is taken). No invite needed.
-- A password Cook can press **Link sign-in** on Settings to attach their provider account and keep their Recipes.
+- An existing password Cook presses **Link sign-in** on Settings to attach their provider account and keep their Recipes. That is the only way an existing Cook joins the provider; a provider sign-in that matches nobody gets a new Cook.
 - Removed Cooks are refused even if the provider lets them in, until an Admin restores them.
 - The app stores issuer, subject, email, name, groups and last sign-in per Cook, and no provider tokens. Log out only signs you out of Git Recipes.
 - An Admin can hide the password form on Settings → Server. A small "Sign in with password" link stays, and Admin passwords keep working, in case the provider is down.

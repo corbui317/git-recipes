@@ -34,6 +34,9 @@ test('with password sign-in off a Cook is refused and an Admin still gets in; co
   assert.equal((await admin.patch('/api/settings/server', { passwordLogin: false })).status, 200);
   assert.equal((await t.client().get('/api/auth/config')).body.password, false);
   assert.equal((await t.client().post('/api/login', { name: 'bob', password: 'pw' })).status, 403);
+  // same answer for a wrong password and an unknown name, so the switch does not reveal who exists
+  assert.equal((await t.client().post('/api/login', { name: 'bob', password: 'wrong' })).status, 401);
+  assert.equal((await t.client().post('/api/login', { name: 'nobody', password: 'pw' })).status, 401);
   assert.equal((await t.client().post('/api/login', { name: 'admin', password: 'pw' })).status, 200);
   assert.equal((await admin.get('/api/settings/server')).body.passwordLogin, false);
 });
@@ -42,5 +45,5 @@ test('non-Admins get 403 on every Server endpoint', async () => {
   const { t, admin } = await adminClient();
   const bob = await cookClient(t, admin, 'bob');
   for (const [m, p, b] of [['get', '/api/settings/server'], ['patch', '/api/settings/server', { passwordLogin: true }], ['patch', '/api/users/1', { role: 'cook' }], ['post', '/api/users/1/restore'], ['del', '/api/users/1'], ['post', '/api/invites'], ['post', '/api/categories', { name: 'x' }]] as any)
-    assert.equal(((bob as any)[m])(p, b) && (await (bob as any)[m](p, b)).status, 403, `${m} ${p}`);
+    assert.equal((await (bob as any)[m](p, b)).status, 403, `${m} ${p}`);
 });
