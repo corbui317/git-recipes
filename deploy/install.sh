@@ -1,6 +1,7 @@
 #!/bin/bash
 # One-time setup on the Ubuntu server. Run from this folder: sudo ./install.sh
-# Needs Docker Engine + compose plugin already installed. Optional: NOTIFY_URL=<discord webhook> sudo -E ./install.sh
+# Needs Docker Engine + compose plugin already installed. Optional env vars to pass through with sudo -E: NOTIFY_URL (Discord webhook),
+# PUBLIC_URL and OIDC_* (see docs/sign-in.md). They are saved in $DIR/.env, which compose and poll.sh both read.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
 USER_=${SUDO_USER:?run with sudo from a normal user}
@@ -10,7 +11,11 @@ id -nG "$USER_" | grep -qw docker || usermod -aG docker "$USER_"
 docker buildx version >/dev/null 2>&1 || { echo "install docker-buildx-plugin first (poll.sh needs it)"; exit 1; }
 mkdir -p "$DIR/data" # owned by $USER_ (chown below), or poll.sh could not restore a backup into it
 cp "$here/docker-compose.yml" "$here/poll.sh" "$DIR/"
-[ -n "${NOTIFY_URL:-}" ] && echo "NOTIFY_URL='$NOTIFY_URL'" > "$DIR/.env" && chmod 600 "$DIR/.env"
+VARS="NOTIFY_URL PUBLIC_URL OIDC_ISSUER OIDC_CLIENT_ID OIDC_CLIENT_SECRET OIDC_LABEL OIDC_ADMIN_GROUP OIDC_USER_GROUP OIDC_GROUPS_CLAIM OIDC_MATCH_CLAIM"
+for v in $VARS; do
+  [ -n "${!v:-}" ] && { [ -f "$DIR/.env.new" ] || : > "$DIR/.env.new"; printf "%s='%s'\n" "$v" "${!v}" >> "$DIR/.env.new"; }
+done
+[ -f "$DIR/.env.new" ] && chmod 600 "$DIR/.env.new" && mv "$DIR/.env.new" "$DIR/.env"
 chown -R "$USER_" "$DIR"
 for f in git-recipes.service git-recipes.timer; do
   sed -e "s#__DIR__#$DIR#g" -e "s#__USER__#$USER_#g" "$here/$f" > "/etc/systemd/system/$f"
