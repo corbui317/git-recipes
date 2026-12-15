@@ -71,10 +71,13 @@ CREATE TABLE oidc_identities (
   user_id INTEGER PRIMARY KEY REFERENCES users(id), issuer TEXT NOT NULL, subject TEXT NOT NULL, match_value TEXT NOT NULL,
   email TEXT, name TEXT, groups TEXT NOT NULL, last_login TEXT NOT NULL, UNIQUE (issuer, match_value));
 `,
+  // Account recovery: one reset link per Cook (a new one replaces the old); only the sha256 of the token is stored
+  `CREATE TABLE reset_tokens (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);`,
 ];
 
 export function openDb(path: string) {
-  const db = new DatabaseSync(path);
+  const db = new DatabaseSync(path, { timeout: 5000 });
   db.exec('PRAGMA foreign_keys = ON'); // per connection, and a no-op inside a transaction
   const done = (db.prepare('PRAGMA user_version').get() as any).user_version as number;
   if (done === 0 && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'users'").get())

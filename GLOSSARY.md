@@ -127,3 +127,6 @@ The one picture shown for a **Recipe**.
 _Avoid_: Image, thumbnail, picture
 
 **Category**, **Tags** and the **Cover photo** sit outside history: changing them saves no **Version**, and a **Fork** copies them once without **Pulling** later changes.
+
+**Reset link**:
+A one-time, one-hour link that lets a **Cook** set a new password; made by the server owner on the command line or by an **Admin** on Settings.
