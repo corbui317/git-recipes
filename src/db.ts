@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 
 // Append-only: PRAGMA user_version counts how many steps have run. Never edit a shipped step, add a new one.
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `
 CREATE TABLE users (
   id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
@@ -48,6 +48,12 @@ CREATE TABLE shop_lines (
 CREATE TABLE shop_contribs (
   add_id INTEGER NOT NULL REFERENCES shop_adds(id) ON DELETE CASCADE,
   line_id INTEGER NOT NULL REFERENCES shop_lines(id) ON DELETE CASCADE, qty REAL NOT NULL);
+`,
+  // Settings: per-Cook theme and optional unique email
+  `
+ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'system';
+ALTER TABLE users ADD COLUMN email TEXT;
+CREATE UNIQUE INDEX users_email ON users(email) WHERE email IS NOT NULL;
 `,
 ];
 

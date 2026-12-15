@@ -16,6 +16,11 @@ function startSession({ db, setCookie }: Ctx, userId: number) {
   setCookie(`sid=${token}; Path=/; HttpOnly; SameSite=Lax`);
 }
 
+const me = (c: Ctx) => {
+  const u = c.db.prepare('SELECT id, name, role, theme, email, password IS NOT NULL AS hasPassword FROM users WHERE id = ?').get(c.user!.id) as any;
+  return { ...u, hasPassword: !!u.hasPassword };
+};
+
 export const requireAdmin = (c: Ctx) => {
   if (c.user!.role !== 'admin') throw new HttpError(403, 'admin only');
 };
@@ -47,7 +52,34 @@ export const authRoutes: Route[] = [
     if (token) c.db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     c.setCookie('sid=; Path=/; Max-Age=0');
   }, true],
-  ['GET', /^\/api\/me$/, (c) => c.user],
+  ['GET', /^\/api\/me$/, (c) => me(c)],
+  ['PATCH', /^\/api\/me$/, (c) => {
+    const { name, email, theme } = c.body, id = c.user!.id;
+    if (theme !== undefined) {
+      if (!['light', 'dark', 'system'].includes(theme)) throw new HttpError(400, 'theme must be light, dark or system');
+      c.db.prepare('UPDATE users SET theme = ? WHERE id = ?').run(theme, id);
+    }
+    if (name !== undefined) {
+      const n = typeof name === 'string' ? name.trim() : '';
+      if (!n) throw new HttpError(400, 'name required');
+      if (c.db.prepare('SELECT 1 FROM users WHERE name = ? AND id != ?').get(n, id)) throw new HttpError(409, 'name taken');
+      c.db.prepare('UPDATE users SET name = ? WHERE id = ?').run(n, id);
+    }
+    if (email !== undefined) {
+      const e = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      if (e && !/^[^@\s]+@[^@\s]+$/.test(e)) throw new HttpError(400, 'that is not an email address');
+      if (e && c.db.prepare('SELECT 1 FROM users WHERE email = ? AND id != ?').get(e, id)) throw new HttpError(409, 'email taken');
+      c.db.prepare('UPDATE users SET email = ? WHERE id = ?').run(e || null, id);
+    }
+    return me(c);
+  }],
+  ['POST', /^\/api\/me\/password$/, (c) => {
+    const { current, next } = c.body;
+    const u = c.db.prepare('SELECT password FROM users WHERE id = ?').get(c.user!.id) as any;
+    if (typeof next !== 'string' || !next) throw new HttpError(400, 'new password required');
+    if (typeof current !== 'string' || !check(current, u.password)) throw new HttpError(403, 'current password is wrong');
+    c.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash(next), c.user!.id);
+  }],
   ['POST', /^\/api\/invites$/, (c) => {
     requireAdmin(c);
     const token = randomBytes(12).toString('hex');
