@@ -94,7 +94,8 @@ export const authRoutes: Route[] = [
     c.db.prepare('INSERT INTO invites (token) VALUES (?)').run(token);
     return { token, link: `/#invite=${token}`, __status: 201 };
   }],
-  ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: c.oidc ? { label: c.oidc.cfg.label } : null }), true],
+  ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: c.oidc ? { label: c.oidc.cfg.label } : null,
+    firstSignup: (c.db.prepare('SELECT COUNT(*) n FROM users').get() as any).n === 0 }), true],
   ['GET', /^\/api\/settings\/server$/, (c) => {
     requireAdmin(c);
     return { passwordLogin: passwordLoginOn(c), oidc: { configured: !!c.oidc, label: c.oidc?.cfg.label ?? null } };

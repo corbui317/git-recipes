@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adminClient, cookClient } from './helpers.ts';
+import { adminClient, cookClient, setup } from './helpers.ts';
+
+test('the sign-in page offers first sign-up only while there are no Cooks', async () => {
+  const t = setup();
+  assert.equal((await t.client().get('/api/auth/config')).body.firstSignup, true);
+  await adminClient(t);
+  assert.equal((await t.client().get('/api/auth/config')).body.firstSignup, false);
+});
 
 test('roles can change, but never leave zero Admins', async () => {
   const { t, admin } = await adminClient();
@@ -30,7 +37,7 @@ test('the last Admin cannot be removed; a removed Cook can be restored and sign 
 test('with password sign-in off a Cook is refused and an Admin still gets in; config needs no sign-in', async () => {
   const { t, admin } = await adminClient();
   await cookClient(t, admin, 'bob');
-  assert.deepEqual((await t.client().get('/api/auth/config')).body, { password: true, oidc: null });
+  assert.deepEqual((await t.client().get('/api/auth/config')).body, { password: true, oidc: null, firstSignup: false });
   assert.equal((await admin.patch('/api/settings/server', { passwordLogin: false })).status, 200);
   assert.equal((await t.client().get('/api/auth/config')).body.password, false);
   assert.equal((await t.client().post('/api/login', { name: 'bob', password: 'pw' })).status, 403);
