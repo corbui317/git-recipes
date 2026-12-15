@@ -46,11 +46,17 @@ async function loginView(msg = '') {
   const err = msg || new URLSearchParams(location.hash.slice(1)).get('oidc_error') || '';
   if (location.hash.includes('oidc_error')) history.replaceState(null, '', location.pathname);
   const showForm = cfg.password || invite || location.hash.includes('password');
-  app.innerHTML = `<main><h1>Git Recipes</h1><p class="err" id="msg">${esc(err)}</p>
-    ${cfg.oidc ? `<p><a class="btn primary" href="/api/auth/oidc/start">Sign in with ${esc(cfg.oidc.label)}</a></p>` : ''}
-    ${showForm ? `<form id="f" class="stack"><input name="name" placeholder="Name" required><input name="password" type="password" placeholder="Password" required>
-    <button class="primary" data-a="login">Log in</button><button data-a="signup">${invite ? 'Accept invite' : 'Sign up (first person only)'}</button></form>`
-      : '<p><button class="link" data-act="pwd">Sign in with password</button></p>'}</main>`;
+  const pwForm = invite
+    ? '<button class="primary" data-a="signup">Accept invite</button><p class="foot muted">Already a Cook? <button class="link" data-a="login">Log in</button></p>'
+    : '<button class="primary" data-a="login">Log in</button><p class="foot muted">First person here? <button class="link" data-a="signup">Create the first account</button></p>';
+  app.innerHTML = `<main class="login"><div class="card">
+    <p class="brand"><img src="/favicon.svg" alt="">Git Recipes</p><h1>${invite ? 'You’re invited' : 'Good to see you'}</h1>
+    <p class="muted">${invite ? 'Pick a name and password to join.' : 'Sign in to start cooking.'}</p><p class="err" id="msg" role="status">${esc(err)}</p>
+    ${cfg.oidc ? `<a class="btn primary" href="/api/auth/oidc/start">Sign in with ${esc(cfg.oidc.label)}</a>` : ''}
+    ${cfg.oidc && showForm ? '<div class="or">or use your password</div>' : ''}
+    ${showForm ? `<form id="f"><label>Name<input name="name" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="${invite ? 'new' : 'current'}-password" required></label>${pwForm}</form>`
+      : '<p class="foot"><button class="link" data-act="pwd">Sign in with password</button></p>'}</div></main>`;
   acts = { pwd: () => { location.hash = 'password'; loginView(); } };
   if (!showForm) return;
   $('f').onsubmit = async (e) => {

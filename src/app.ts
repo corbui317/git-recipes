@@ -32,8 +32,8 @@ export type Route = [method: string, pattern: RegExp, handler: Handler, open?: b
 
 const pub = (f: string) => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
 
-const FILES: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css' };
-const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const FILES: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css', '/favicon.svg': 'favicon.svg', '/table.svg': 'table.svg' };
+const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
 
 // `net` is injectable so tests never touch the network.
 // `env` is injectable too: PUBLIC_URL and OIDC_* come from it.
