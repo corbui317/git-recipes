@@ -1,18 +1,18 @@
 /* Warm modern: cream surfaces, soft shadows, pill controls, serif titles. Green and red are for history and Comparison only (--add-*, --del-*). */
 :root {
-  --bg: #f8f3ea; --paper: #fffdf8; --ink: #2b2219; --muted: #85766a; --accent: #c2410c; --accent-ink: #fff; --soft: #f1e8d8; --ring: rgba(120,90,60,.18);
+  --bg: #f8f3ea; --paper: #fffdf8; --ink: #2b2219; --muted: #85766a; --accent: #c2410c; --accent-ink: #fff; --soft: #f1e8d8; --ring: rgba(120,90,60,.18); --glass: rgba(255,253,248,.8);
   --add-bg: #ddf0d8; --add-ink: #1f5f2a; --del-bg: #f8dcd5; --del-ink: #8a2a20;
   --shadow: 0 1px 2px rgba(80,50,20,.06), 0 4px 14px rgba(80,50,20,.06); --shadow-up: 0 2px 4px rgba(80,50,20,.08), 0 10px 26px rgba(80,50,20,.1);
   --serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif; --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
-    --bg: #1a1511; --paper: #241d17; --ink: #f3e9dc; --muted: #a99886; --accent: #f08a4b; --accent-ink: #1a1511; --soft: #2f261e; --ring: rgba(255,230,200,.16);
+    --bg: #1a1511; --paper: #241d17; --ink: #f3e9dc; --muted: #a99886; --accent: #f08a4b; --accent-ink: #1a1511; --soft: #2f261e; --ring: rgba(255,230,200,.16); --glass: rgba(36,29,23,.78);
     --add-bg: #1f3a24; --add-ink: #a6dba9; --del-bg: #4a2420; --del-ink: #f2aaa1; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25); --shadow-up: 0 2px 4px rgba(0,0,0,.35), 0 10px 26px rgba(0,0,0,.35);
   }
 }
 :root[data-theme=dark] {
-  --bg: #1a1511; --paper: #241d17; --ink: #f3e9dc; --muted: #a99886; --accent: #f08a4b; --accent-ink: #1a1511; --soft: #2f261e; --ring: rgba(255,230,200,.16);
+  --bg: #1a1511; --paper: #241d17; --ink: #f3e9dc; --muted: #a99886; --accent: #f08a4b; --accent-ink: #1a1511; --soft: #2f261e; --ring: rgba(255,230,200,.16); --glass: rgba(36,29,23,.78);
   --add-bg: #1f3a24; --add-ink: #a6dba9; --del-bg: #4a2420; --del-ink: #f2aaa1; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25); --shadow-up: 0 2px 4px rgba(0,0,0,.35), 0 10px 26px rgba(0,0,0,.35);
 }
 * { box-sizing: border-box; }
@@ -87,6 +87,19 @@ ins, del { text-decoration: none; display: block; padding: .25rem .6rem; border-
 .cook button { font-size: 1.2rem; min-height: 3.5rem; } .cook .row button { flex: 1; }
 .cook label { display: flex; gap: .6rem; align-items: center; margin: .4rem 0; } .cook input[type=checkbox], .list input[type=checkbox] { width: 1.6rem; height: 1.6rem; min-height: 0; }
 .list li { list-style: none; } .list label { display: flex; gap: .6rem; align-items: center; padding: .3rem 0; } .list .done { text-decoration: line-through; color: var(--muted); } .list ul { padding: 0; }
+/* Sign-in: frosted card over the tabletop picture, kept narrow so fields don't stretch on desktop */
+main.login { max-width: none; min-height: 100vh; min-height: 100dvh; display: grid; align-items: center; padding: 2rem 1rem; background: #2a1e16 url(/table.svg) center / cover no-repeat; }
+.login .card { justify-self: center; width: 100%; max-width: 22rem; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); border-radius: 24px; padding: 1.75rem 1.5rem 1.25rem; box-shadow: 0 0 0 1px rgba(255,255,255,.12) inset, 0 20px 50px rgba(0,0,0,.35); animation: enter 140ms var(--ease-out) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+.login .brand { display: flex; align-items: center; gap: .6rem; font-size: 1.7rem; margin: 0; } .login .brand img { width: 2.4rem; height: 2.4rem; }
+.login h1 { font-size: 1.6rem; margin: 1.25rem 0 .2rem; } .login h1 + p { margin: 0; }
+.login form { display: grid; gap: .6rem; } .login label { display: grid; gap: .25rem; font-size: .875rem; font-weight: 550; }
+.login input, .login .btn { width: 100%; } .login .btn { justify-content: center; }
+.login .or { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .85rem; margin: .8rem 0 .4rem; }
+.login .or::before, .login .or::after { content: ""; flex: 1; height: 1px; background: var(--ring); }
+.login .foot { font-size: .875rem; text-align: center; margin: .25rem 0 0; } .login .foot .link { padding: 0 .25rem; }
+@media (min-width: 860px) { main.login { background-position: 70% center; } .login .card { justify-self: start; margin-left: clamp(2rem, 8vw, 9rem); } }
+@media (prefers-reduced-motion: reduce) { .login .card { animation: none; } }
 @media print {
   body { background: #fff; color: #000; font-size: 12pt; }
   nav, .tabs, .panel, .noprint, button, .star { display: none !important; }
