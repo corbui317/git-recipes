@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { HttpError, type Ctx, type Route } from './app.ts';
 
 const hash = (pw: string) => {
@@ -15,6 +15,25 @@ export function startSession({ db, setCookie }: Ctx, userId: number) {
   db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
   setCookie(`sid=${token}; Path=/; HttpOnly; SameSite=Lax`);
 }
+
+const sha = (t: string) => createHash('sha256').update(t).digest('hex');
+const RESET_MS = 60 * 60 * 1000;
+
+// Shared by the owner CLI and Settings. Replaces any older link for that Cook.
+export function makeResetLink(db: Ctx['db'], userId: number) {
+  const u = db.prepare('SELECT removed FROM users WHERE id = ?').get(userId) as any;
+  if (!u) throw new HttpError(404, 'cook not found');
+  if (u.removed) throw new HttpError(409, 'restore them first');
+  const token = randomBytes(32).toString('hex');
+  db.prepare('INSERT OR REPLACE INTO reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)').run(userId, sha(token), Date.now() + RESET_MS);
+  return token;
+}
+
+const resetTarget = (db: Ctx['db'], token: string) => {
+  const u = db.prepare('SELECT u.id, u.name, u.role FROM reset_tokens r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > ? AND u.removed = 0').get(sha(token), Date.now()) as any;
+  if (!u) throw new HttpError(404, 'this reset link is invalid or has expired');
+  return u as { id: number; name: string; role: string };
+};
 
 const me = (c: Ctx) => {
   const u = c.db.prepare('SELECT id, name, role, theme, email, password IS NOT NULL AS hasPassword FROM users WHERE id = ?').get(c.user!.id) as any;
@@ -94,6 +113,29 @@ export const authRoutes: Route[] = [
     c.db.prepare('INSERT INTO invites (token) VALUES (?)').run(token);
     return { token, link: `/#invite=${token}`, __status: 201 };
   }],
+  ['POST', /^\/api\/users\/(\d+)\/reset$/, (c) => {
+    requireAdmin(c);
+    const id = Number(c.params[0]);
+    if (id === c.user!.id) throw new HttpError(400, 'use Change password');
+    const token = makeResetLink(c.db, id);
+    return { token, link: `/#reset=${token}`, __status: 201 };
+  }],
+  ['GET', /^\/api\/reset\/([0-9a-f]+)$/, (c) => ({ name: resetTarget(c.db, c.params[0]).name }), true],
+  ['POST', /^\/api\/reset\/([0-9a-f]+)$/, (c) => {
+    const { password } = c.body;
+    if (typeof password !== 'string' || !password) throw new HttpError(400, 'password required');
+    const u = resetTarget(c.db, c.params[0]);
+    c.db.exec('BEGIN');
+    try {
+      c.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash(password), u.id);
+      c.db.prepare('DELETE FROM reset_tokens WHERE user_id = ?').run(u.id);
+      c.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+      c.db.exec('COMMIT');
+    } catch (e) { c.db.exec('ROLLBACK'); throw e; }
+    if (u.role !== 'admin' && !passwordLoginOn(c)) return { signedIn: false };
+    startSession(c, u.id);
+    return { signedIn: true, id: u.id, name: u.name, role: u.role };
+  }, true],
   ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: c.oidc ? { label: c.oidc.cfg.label } : null }), true],
   ['GET', /^\/api\/settings\/server$/, (c) => {
     requireAdmin(c);
