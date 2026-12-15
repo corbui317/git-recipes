@@ -10,7 +10,7 @@ const check = (pw: string, stored: string) => {
   return timingSafeEqual(scryptSync(pw, salt, 32), Buffer.from(h, 'hex'));
 };
 
-function startSession({ db, setCookie }: Ctx, userId: number) {
+export function startSession({ db, setCookie }: Ctx, userId: number) {
   const token = randomBytes(24).toString('hex');
   db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
   setCookie(`sid=${token}; Path=/; HttpOnly; SameSite=Lax`);
@@ -18,7 +18,8 @@ function startSession({ db, setCookie }: Ctx, userId: number) {
 
 const me = (c: Ctx) => {
   const u = c.db.prepare('SELECT id, name, role, theme, email, password IS NOT NULL AS hasPassword FROM users WHERE id = ?').get(c.user!.id) as any;
-  return { ...u, hasPassword: !!u.hasPassword };
+  const l = c.db.prepare('SELECT email, name, last_login lastLogin FROM oidc_identities WHERE user_id = ?').get(c.user!.id) as any;
+  return { ...u, hasPassword: !!u.hasPassword, oidc: { configured: !!c.oidc, label: c.oidc?.cfg.label ?? null, linked: l ? { ...l } : null } };
 };
 
 // The Admin switch hides password sign-in for Cooks; Admins can always use their password.
@@ -48,7 +49,7 @@ export const authRoutes: Route[] = [
   ['POST', /^\/api\/login$/, (c) => {
     const u = c.db.prepare('SELECT * FROM users WHERE name = ? AND removed = 0').get(c.body.name) as any;
     if (u && !passwordLoginOn(c) && u.role !== 'admin') throw new HttpError(403, 'password sign-in is turned off on this server');
-    if (!u || !c.body.password || !check(c.body.password, u.password)) throw new HttpError(401, 'wrong name or password');
+    if (!u || !u.password || !c.body.password || !check(c.body.password, u.password)) throw new HttpError(401, 'wrong name or password');
     startSession(c, u.id);
     return { id: u.id, name: u.name, role: u.role };
   }, true],
@@ -81,6 +82,7 @@ export const authRoutes: Route[] = [
   ['POST', /^\/api\/me\/password$/, (c) => {
     const { current, next } = c.body;
     const u = c.db.prepare('SELECT password FROM users WHERE id = ?').get(c.user!.id) as any;
+    if (!u.password) throw new HttpError(400, 'this account signs in with the provider and has no password');
     if (typeof next !== 'string' || !next) throw new HttpError(400, 'new password required');
     if (typeof current !== 'string' || !check(current, u.password)) throw new HttpError(403, 'current password is wrong');
     c.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash(next), c.user!.id);
@@ -91,10 +93,10 @@ export const authRoutes: Route[] = [
     c.db.prepare('INSERT INTO invites (token) VALUES (?)').run(token);
     return { token, link: `/#invite=${token}`, __status: 201 };
   }],
-  ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: null }), true],
+  ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: c.oidc ? { label: c.oidc.cfg.label } : null }), true],
   ['GET', /^\/api\/settings\/server$/, (c) => {
     requireAdmin(c);
-    return { passwordLogin: passwordLoginOn(c), oidc: { configured: false, label: null } };
+    return { passwordLogin: passwordLoginOn(c), oidc: { configured: !!c.oidc, label: c.oidc?.cfg.label ?? null } };
   }],
   ['PATCH', /^\/api\/settings\/server$/, (c) => {
     requireAdmin(c);
@@ -104,13 +106,14 @@ export const authRoutes: Route[] = [
   }],
   // Admins can ask for removed Cooks too (?removed=1) so they can restore them
   ['GET', /^\/api\/users$/, (c) => c.db.prepare(
-    `SELECT id, name, role${c.user!.role === 'admin' && c.url.searchParams.get('removed') ? ', removed' : ''} FROM users WHERE ${c.user!.role === 'admin' && c.url.searchParams.get('removed') ? '1' : 'removed = 0'} ORDER BY id`).all()],
+    `SELECT id, name, role, EXISTS (SELECT 1 FROM oidc_identities WHERE user_id = users.id) AS oidc${c.user!.role === 'admin' && c.url.searchParams.get('removed') ? ', removed' : ''} FROM users WHERE ${c.user!.role === 'admin' && c.url.searchParams.get('removed') ? '1' : 'removed = 0'} ORDER BY id`).all()],
   ['PATCH', /^\/api\/users\/(\d+)$/, (c) => {
     requireAdmin(c);
     const id = Number(c.params[0]), role = c.body.role;
     if (role !== 'admin' && role !== 'cook') throw new HttpError(400, 'role must be admin or cook');
     const u = c.db.prepare('SELECT role, removed FROM users WHERE id = ?').get(id) as any;
     if (!u || u.removed) throw new HttpError(404, 'cook not found');
+    if (c.db.prepare('SELECT 1 FROM oidc_identities WHERE user_id = ?').get(id)) throw new HttpError(409, 'this role is set by the sign-in provider');
     if (u.role === 'admin' && role === 'cook' && activeAdmins(c) <= 1) throw new HttpError(409, 'there must be at least one Admin');
     c.db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, id);
   }],

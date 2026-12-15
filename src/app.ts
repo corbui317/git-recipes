@@ -11,6 +11,7 @@ import { favouriteRoutes } from './favourites.ts';
 import { cookLogRoutes } from './cooklog.ts';
 import { shoppingRoutes } from './shopping.ts';
 import { importRoutes, type Net } from './import.ts';
+import { oidcRoutes, makeOidc, type Oidc } from './oidc.ts';
 
 export { HttpError };
 
@@ -23,6 +24,7 @@ export type Ctx = {
   user: { id: number; name: string; role: 'admin' | 'cook' } | null;
   dataDir: string;
   net: Net;
+  oidc: Oidc | null;
   setCookie: (v: string) => void;
 };
 export type Handler = (c: Ctx) => unknown | Promise<unknown>;
@@ -34,12 +36,15 @@ const FILES: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', 
 const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 
 // `net` is injectable so tests never touch the network.
-export function createApp(dbPath: string, net: Partial<Net> = {}) {
+// `env` is injectable too: PUBLIC_URL and OIDC_* come from it.
+export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<string, string | undefined> = process.env) {
   const db = openDb(dbPath);
   const dataDir = join(dirname(dbPath), 'photos');
   mkdirSync(dataDir, { recursive: true });
-  const routes: Route[] = [...authRoutes, ...recipeRoutes, ...coverRoutes, ...favouriteRoutes, ...cookLogRoutes, ...shoppingRoutes, ...importRoutes];
+  const routes: Route[] = [...authRoutes, ...recipeRoutes, ...coverRoutes, ...favouriteRoutes, ...cookLogRoutes, ...shoppingRoutes, ...importRoutes, ...oidcRoutes];
   const netFull: Net = { fetch: globalThis.fetch, lookup: dnsLookup, ...net };
+  const oidc = makeOidc(env, netFull);
+  const secure = !!env.PUBLIC_URL?.startsWith('https://');
 
   async function fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -67,7 +72,7 @@ export function createApp(dbPath: string, net: Partial<Net> = {}) {
         try { body = text ? JSON.parse(text) : {}; } catch { throw new HttpError(400, 'invalid JSON'); }
         }
       }
-      const out = await route[2]({ db, req, url, params, body, user, dataDir, net: netFull, setCookie: (v) => cookies.push(v) });
+      const out = await route[2]({ db, req, url, params, body, user, dataDir, net: netFull, oidc, setCookie: (v) => cookies.push(secure ? v + '; Secure' : v) });
       const { __status, ...data } = (out ?? { ok: true }) as any;
       const res = out instanceof Response ? out : Response.json(Array.isArray(out) ? out : data, { status: __status });
       cookies.forEach((v) => res.headers.append('set-cookie', v));

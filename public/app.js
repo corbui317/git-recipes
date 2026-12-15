@@ -43,8 +43,11 @@ async function loginView(msg = '') {
   const invite = new URLSearchParams(location.hash.slice(1)).get('invite');
   const cfg = await api('GET', '/auth/config').catch(() => ({ password: true }));
   // With password sign-in turned off the form stays tucked behind a link (Admins, and invite sign-up, still need it).
+  const err = msg || new URLSearchParams(location.hash.slice(1)).get('oidc_error') || '';
+  if (location.hash.includes('oidc_error')) history.replaceState(null, '', location.pathname);
   const showForm = cfg.password || invite || location.hash.includes('password');
-  app.innerHTML = `<main><h1>Git Recipes</h1><p class="err" id="msg">${esc(msg)}</p>
+  app.innerHTML = `<main><h1>Git Recipes</h1><p class="err" id="msg">${esc(err)}</p>
+    ${cfg.oidc ? `<p><a class="btn primary" href="/api/auth/oidc/start">Sign in with ${esc(cfg.oidc.label)}</a></p>` : ''}
     ${showForm ? `<form id="f" class="stack"><input name="name" placeholder="Name" required><input name="password" type="password" placeholder="Password" required>
     <button class="primary" data-a="login">Log in</button><button data-a="signup">${invite ? 'Accept invite' : 'Sign up (first person only)'}</button></form>`
       : '<p><button class="link" data-act="pwd">Sign in with password</button></p>'}</main>`;
@@ -310,8 +313,11 @@ async function settingsView(msg = '') {
       <form id="th" class="row"><label>Theme <select name="theme">${[['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${v === me.theme ? 'selected' : ''}>${l}</option>`).join('')}</select></label></form>
       <form id="pf" class="row"><input name="name" aria-label="Display name" value="${esc(me.name)}" required><input name="email" type="email" aria-label="Email (optional)" placeholder="Email (optional)" value="${esc(me.email || '')}"><button>Save profile</button></form>
       ${me.hasPassword ? `<form id="pw" class="row"><input name="current" type="password" placeholder="Current password" required><input name="next" type="password" placeholder="New password" required><button>Change password</button></form>` : ''}
+      ${me.oidc.configured ? (me.oidc.linked ? `<p>Signed in through ${esc(me.oidc.label)} as ${esc(me.oidc.linked.email || me.oidc.linked.name || 'your provider account')}. Last sign-in ${esc(me.oidc.linked.lastLogin.slice(0, 16).replace('T', ' '))} UTC.</p>` : `<p><a class="btn" href="/api/auth/oidc/start?link=1">Link sign-in</a> <span class="muted">Connect your ${esc(me.oidc.label)} account to this Cook.</span></p>`) : ''}
+      ${me.oidc.linked ? `<p class="muted">Your role is set by ${esc(me.oidc.label)}: ${me.role === 'admin' ? 'Admin' : 'Cook'}.</p>` : ''}
     </div>
     ${admin ? `<h2>Server</h2><div class="panel"><h3>Cooks</h3><ul>${cooks.map((u) => `<li>${esc(u.name)} ${u.removed ? '<span class="muted">(removed)</span> <button class="link" data-act="restore" data-id="' + u.id + '">restore</button>'
+        : u.oidc ? `<span class="muted">${u.role === 'admin' ? 'Admin' : 'Cook'} · set by the provider</span>${u.id !== me.id ? ` <button class="link" data-act="rm" data-id="${u.id}">remove</button>` : ''}`
         : `<select data-role="${u.id}" aria-label="Role of ${esc(u.name)}"><option value="cook" ${u.role === 'cook' ? 'selected' : ''}>Cook</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select>${u.id !== me.id ? ` <button class="link" data-act="rm" data-id="${u.id}">remove</button>` : ''}`}</li>`).join('')}</ul>
       <button data-act="inv">Create invite link</button><p id="link"></p>
       <h3>Sign-in</h3><label><input type="checkbox" id="pwoff" ${srv.passwordLogin ? '' : 'checked'}> Hide the password form on the sign-in page (Admins can still use it)</label>

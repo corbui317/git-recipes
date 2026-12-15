@@ -57,6 +57,20 @@ CREATE UNIQUE INDEX users_email ON users(email) WHERE email IS NOT NULL;
 `,
   // Server-wide settings (key/value)
   `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  // OIDC: password becomes optional (SQLite can't drop NOT NULL, so rebuild users; nothing references it by foreign key).
+  // One linked provider account per Cook. Account details only: no provider tokens are ever stored.
+  `
+CREATE TABLE users_new (
+  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, password TEXT, role TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0,
+  theme TEXT NOT NULL DEFAULT 'system', email TEXT);
+INSERT INTO users_new SELECT id, name, password, role, removed, theme, email FROM users;
+DROP TABLE users;
+ALTER TABLE users_new RENAME TO users;
+CREATE UNIQUE INDEX users_email ON users(email) WHERE email IS NOT NULL;
+CREATE TABLE oidc_identities (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id), issuer TEXT NOT NULL, subject TEXT NOT NULL, match_value TEXT NOT NULL,
+  email TEXT, name TEXT, groups TEXT NOT NULL, last_login TEXT NOT NULL, UNIQUE (issuer, match_value));
+`,
 ];
 
 export function openDb(path: string) {
