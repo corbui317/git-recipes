@@ -33,8 +33,10 @@ const toggleTheme = () => {
 let me, wake = null;
 const releaseWake = () => { wake?.release?.().catch(() => {}); wake = null; };
 const shell = (html, wide) => {
-  app.innerHTML = `<nav><a class="brand" href="#">Git Recipes</a><a href="#">Recipes</a><a href="#shopping">Shopping list</a>
-    ${me?.role === 'admin' ? '<a href="#admin">Cooks</a>' : ''}<button class="link" id="theme" data-act="theme" title="Dark mode" aria-label="Toggle dark mode">${isDark() ? '☀' : '☾'}</button>
+  const on = (h) => (location.hash.slice(1) === h ? 'on' : '');
+  app.innerHTML = `<nav><a class="brand" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="var(--accent)"/><g stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M11 8v16M11 19c0-4 10-3 10-8"/></g><g fill="var(--accent-ink)"><circle cx="11" cy="8" r="2.6"/><circle cx="11" cy="24" r="2.6"/><circle cx="21" cy="10" r="2.6"/></g></svg>Git Recipes</a>
+    <a href="#" class="${location.hash.slice(1) === '' || /^(recipe|cook|edit|new|import)/.test(location.hash.slice(1)) ? 'on' : ''}">Recipes</a><a href="#shopping" class="${on('shopping')}">Shopping list</a>
+    ${me?.role === 'admin' ? `<a href="#admin" class="${on('admin')}">Cooks</a>` : ''}<button class="link" id="theme" data-act="theme" title="Dark mode" aria-label="Toggle dark mode">${isDark() ? '☀' : '☾'}</button>
     <button class="link" data-act="logout">Log out</button></nav><main>${html}</main>`;
   app.onchange = app.ondragstart = app.ondragover = app.ondrop = null;
   acts = { theme: toggleTheme, logout: async () => { await api('POST', '/logout'); loginView(); } };
@@ -57,8 +59,8 @@ async function loginView(msg = '') {
 
 const amount = (i) => (i.qty != null ? `${i.qty}${i.unit ? ' ' + i.unit : ''}` : i.text || '');
 const mins = (c) => `Prep ${c.prepMinutes ?? '–'} min · Cook ${c.cookMinutes ?? '–'} min · Serves ${c.servings}`;
-const ingredientsHtml = (c) => `<ul>${c.ingredients.map((i) => `<li>${esc(amount(i))} ${esc(i.item)}</li>`).join('')}</ul>`;
-const stepsHtml = (c) => `<ol>${c.steps.map((s) => `<li>${esc(s.text)}</li>`).join('')}</ol>`;
+const ingredientsHtml = (c) => `<ul>${c.ingredients.map((i) => `<li><span class="amt">${esc(amount(i))}</span> ${esc(i.item)}</li>`).join('')}</ul>`;
+const stepsHtml = (c) => `<ol class="steps">${c.steps.map((s) => `<li>${esc(s.text)}</li>`).join('')}</ol>`;
 const pageHtml = (c) => `<p class="muted">${mins(c)}</p><div class="cols"><div><h2>Ingredients</h2>${ingredientsHtml(c)}</div><div><h2>Steps</h2>${stepsHtml(c)}</div></div>${c.notes ? `<p><b>Notes.</b> ${esc(c.notes)}</p>` : ''}`;
 const coverUrl = (id, at) => `/api/recipes/${id}/cover?v=${at}`;
 
