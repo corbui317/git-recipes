@@ -67,7 +67,7 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
   const oidc = makeOidc(env, netFull);
   const secure = !!env.PUBLIC_URL?.startsWith('https://');
   const session = { secret: loadSecret(dir), secure, days: Number(env.SESSION_DAYS) > 0 ? Number(env.SESSION_DAYS) : 90 };
-  const throttle = makeThrottle();
+  const throttle = makeThrottle(), tokenThrottle = makeThrottle();
 
   // Writes must come from the app's own origin: Sec-Fetch-Site, or else an Origin equal to PUBLIC_URL (or the Host).
   const sameOrigin = (req: Request) => {
@@ -111,7 +111,7 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
         if (/(^|;\s*)(__Host-sid|sid)=/.test(req.headers.get('cookie') ?? '')) throw new HttpError(401, 'token routes take only the bearer token, no cookie');
         tok = findToken(db, req.headers.get('authorization'));
         if (!tok) {
-          try { throttle.gate(ip); } finally { throttle.fail(ip); }
+          tokenThrottle.gate(ip); tokenThrottle.fail(ip); // its own pauses, so an old script never locks anyone out of sign-in
           throw new HttpError(401, 'invalid, expired or revoked token');
         }
         const a = allowed(tok, req.method, url.pathname, url);

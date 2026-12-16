@@ -82,7 +82,7 @@ test('a token cannot act beyond its scopes', async () => {
 });
 
 test('a favourites-only token lists only favourites', async () => {
-  const { t, admin, token: _ } = await world();
+  const { t, admin } = await world();
   const { body: { token } } = await admin.post('/api/tokens', { name: 'fav', scopes: { favourites: 'see' } });
   assert.equal((await call(t.app, token, 'GET', '/api/token/recipes')).status, 403);
   assert.equal((await call(t.app, token, 'GET', '/api/token/recipes?favourites=1')).status, 200);
@@ -141,6 +141,9 @@ test('token writes still need JSON, and bad tokens are throttled', async () => {
   let last = 0;
   for (let i = 0; i < 25; i++) last = (await call(t.app, 'grt_' + 'f'.repeat(64), 'GET', '/api/token/me')).status;
   assert.equal(last, 429);
+  // ...but sign-in from the same address is not affected
+  const c = t.client();
+  assert.equal((await c.post('/api/login', { name: 'admin', password: 'pw-good-pass1' })).status, 200);
 });
 
 test('the activity log records token events, never the token', async () => {

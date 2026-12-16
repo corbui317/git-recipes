@@ -1,5 +1,5 @@
 // API tokens: `grt_` + 256 random bits, shown once, stored as SHA-256. They work only on /api/token/*, as a bearer and nothing else.
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { HttpError, LIMIT, text } from './http.ts';
 import type { Ctx, Route } from './app.ts';
@@ -78,10 +78,10 @@ export type TokenUser = { user: { id: number; name: string; role: 'cook' }; toke
 export function findToken(db: DatabaseSync, bearer: string | null): TokenUser | null {
   const m = /^Bearer (grt_[0-9a-f]{64})$/.exec(bearer ?? '');
   if (!m) return null;
-  const h = sha(m[1]);
+  const h = sha(m[1]); // the lookup is by hash, so there is no secret-dependent comparison to time
   const t = db.prepare(`SELECT t.id, t.name, t.scopes, t.token_hash, t.expires_at, u.id uid, u.name uname FROM api_tokens t JOIN users u ON u.id = t.user_id
     WHERE t.token_hash = ? AND u.removed = 0 AND u.session_version = t.session_version`).get(h) as any;
-  if (!t || !timingSafeEqual(Buffer.from(t.token_hash), Buffer.from(h)) || Date.parse(t.expires_at) <= Date.now()) return null;
+  if (!t || Date.parse(t.expires_at) <= Date.now()) return null;
   db.prepare('UPDATE api_tokens SET last_used_at = ?, uses = uses + 1 WHERE id = ?').run(new Date().toISOString(), t.id);
   // Always a plain Cook, even for an Admin: tokens never carry admin powers.
   return { user: { id: t.uid, name: t.uname, role: 'cook' }, token: { id: t.id, name: t.name, scopes: JSON.parse(t.scopes) } };
