@@ -26,16 +26,16 @@ export function verify(secret: Buffer, value: string, now = Date.now()) {
   return exp > now ? { uid, ver } : null;
 }
 
-// `__Host-sid` (host-only, Secure) on https, `sid` otherwise; both are read, `__Host-` first.
+// `__Host-sid` (host-only, Secure) on https, `sid` otherwise. On https only `__Host-sid` is read: another app on the same host can plant a plain `sid`.
 // A name sent twice with different values is refused outright (someone may be planting one).
-export function sessionFrom(secret: Buffer, cookieHeader: string) {
+export function sessionFrom(secret: Buffer, cookieHeader: string, secure = false) {
   const seen: Record<string, Set<string>> = { '__Host-sid': new Set(), sid: new Set() };
   for (const part of cookieHeader.split(/;\s*/)) {
     const m = /^(__Host-sid|sid)=(.*)$/.exec(part);
     if (m) seen[m[1]].add(m[2]);
   }
   if (seen['__Host-sid'].size > 1 || seen.sid.size > 1) return null;
-  const v = [...seen['__Host-sid'], ...seen.sid][0];
+  const v = [...seen['__Host-sid'], ...(secure ? [] : seen.sid)][0];
   return v ? verify(secret, v) : null;
 }
 export const cookieName = (secure: boolean) => (secure ? '__Host-sid' : 'sid');

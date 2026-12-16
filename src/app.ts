@@ -75,9 +75,11 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
     if (!origin) return false;
     try { return new URL(origin).origin === (env.PUBLIC_URL ? new URL(env.PUBLIC_URL).origin : `${new URL(origin).protocol}//${req.headers.get('host')}`); } catch { return false; }
   };
-  // The address the throttle and the log see. Behind a proxy (TRUST_PROXY=1) it is the last X-Forwarded-For entry, which the proxy added.
+  // The address the throttle and the log see. With TRUST_PROXY=1 and a proxy on this machine (loopback, or Docker's bridge 172.16/12),
+  // it is the last X-Forwarded-For entry, which that proxy added. A header from any other peer is ignored: anyone could forge it.
+  const fromProxy = (ip: string) => /^(127\.|::1$|::ffff:127\.|(::ffff:)?172\.(1[6-9]|2\d|3[01])\.)/i.test(ip);
   const addressOf = (req: Request, socketIp: string) =>
-    (env.TRUST_PROXY === '1' && req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()) || socketIp;
+    (env.TRUST_PROXY === '1' && fromProxy(socketIp) && req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()) || socketIp;
 
   async function fetch(req: Request, socketIp = '127.0.0.1'): Promise<Response> {
     const res = await handle(req, addressOf(req, socketIp));
@@ -99,7 +101,7 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
       }
       if (!route) throw new HttpError(404, 'not found');
       if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) throw new HttpError(403, 'cross-site request refused');
-      const s = sessionFrom(session.secret, req.headers.get('cookie') ?? '');
+      const s = sessionFrom(session.secret, req.headers.get('cookie') ?? '', secure);
       const user = (s && db.prepare('SELECT id, name, role FROM users WHERE id = ? AND removed = 0 AND session_version = ?').get(s.uid, s.ver)) as Ctx['user'] || null;
       if (!user && !route[3]) throw new HttpError(401, 'login required');
       let body: any = {};

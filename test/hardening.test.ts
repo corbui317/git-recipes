@@ -388,3 +388,21 @@ test('the data folder, database and secret are owner-only', () => {
   const mode = (f: string) => statSync(join(dir, f)).mode & 0o777;
   assert.deepEqual([mode('.'), mode('photos'), mode('t.db'), mode('secret')], [0o700, 0o700, 0o600, 0o600]);
 });
+
+test('X-Forwarded-For is trusted only from a proxy on this machine, and https reads only __Host-sid', async () => {
+  const t = setup({}, { TRUST_PROXY: '1' });
+  await t.client().post('/api/signup', { name: 'amy', password: PW });
+  const spoof = (peer: string, ip: string, name = 'nobody') => raw(t, 'POST', '/api/login', { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', 'x-forwarded-for': ip },
+    JSON.stringify({ name, password: 'wrong-pass-xx' }), peer).then((r) => r.status);
+  for (let i = 0; i < 21; i++) await spoof('192.168.1.5', '1.1.1.' + i, 'n' + i); // a LAN client changing its claimed address
+  assert.equal(await spoof('192.168.1.5', '1.1.1.200', 'zz'), 429);
+  assert.equal(await spoof('127.0.0.1', '5.5.5.5', 'yy'), 401); // the proxy's word counts, and 5.5.5.5 is fresh
+  const s = setup({}, { PUBLIC_URL: 'https://recipes.test' });
+  const c = s.client();
+  await c.post('/api/signup', { name: 'amy', password: PW });
+  const v = c.cookie.split('=').slice(1).join('=');
+  const ask = (cookie: string) => raw(s, 'GET', '/api/me', { cookie, 'sec-fetch-site': 'same-origin' }).then((r) => r.status);
+  assert.equal(await ask('sid=' + v), 401);
+  assert.equal(await ask('__Host-sid=' + v), 200);
+}
+);

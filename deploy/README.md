@@ -29,7 +29,7 @@ To retry a skipped version, delete its line from `.deploy/skipped`. Check the ti
 - Unused invite links from before stop working (invites are stored hashed now and last 7 days): make new ones in Settings › Server.
 - The app runs as the unprivileged `node` user. On start the container hands `/data` to that user (files are `0600`, folders `0700`), so the deploy user needs to be uid 1000 to back up `data/`.
 - Names must be unique ignoring capitals and spaces. If two existing Cooks clash, the app refuses to start and names the pair: rename one, then start it again.
-- New optional settings (saved by `install.sh` in `.env`): `TRUST_PROXY=1` behind a reverse proxy or Tailscale Serve, so the sign-in throttle sees real addresses (it reads the last `X-Forwarded-For` entry; leave it off when the app is reached directly), `SESSION_DAYS` (default 90), `AUDIT_LOG=0` to turn the activity log off, `AUDIT_DAYS` (default 90).
+- New optional settings (saved by `install.sh` in `.env`): `TRUST_PROXY=1` behind a reverse proxy or Tailscale Serve, so the sign-in throttle sees real addresses (it reads the last `X-Forwarded-For` entry, and only from a proxy on the same machine; leave it off when the app is reached directly), `SESSION_DAYS` (default 90), `AUDIT_LOG=0` to turn the activity log off, `AUDIT_DAYS` (default 90).
 - Settings › Server now shows the activity log; every Cook has **Sign out everywhere** on Settings.
 
 ## Account recovery
