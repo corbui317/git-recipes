@@ -26,6 +26,16 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+  mcp: # opt-in: COMPOSE_PROFILES=mcp in .env. Holds no data or secrets; the web container proxies /mcp to it. See docs/MCP.md
+    build: mcp
+    profiles: [mcp]
+    environment:
+      API_URL: http://api:3000
+      PUBLIC_URL: ${PUBLIC_URL:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
   web:
     build: web
     ports:

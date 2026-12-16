@@ -34,7 +34,20 @@ jobs:
       - run: npm run e2e -- --trace off
         working-directory: web
 
-  # Builds both images and runs the real stack: nginx has to start, proxy /api and send the page headers.
+  mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci # the tests run the real api from the repo root
+      - run: npm ci
+        working-directory: mcp
+      - run: npm test
+        working-directory: mcp
+
+  # Builds the images and runs the real stack: nginx has to start, proxy /api and send the page headers.
   stack:
     runs-on: ubuntu-latest
     steps:
@@ -48,7 +61,7 @@ jobs:
         run: docker compose logs
 
   publish:
-    needs: [api, web, stack]
+    needs: [api, web, mcp, stack]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Publish in push order, so an older run can't overwrite `main` with an older image.
@@ -61,6 +74,7 @@ jobs:
         include:
           - { name: api, context: . }
           - { name: web, context: web }
+          - { name: mcp, context: mcp }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
