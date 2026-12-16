@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scryptSync } from 'node:crypto';
@@ -255,16 +255,19 @@ test('AUDIT_LOG=0 turns the log off', async () => {
   assert.deepEqual((await a.get('/api/audit')).body, { enabled: false, events: [] });
 });
 
-// ---- headers (audit 8) ----
-test('the page carries a CSP and the other headers, and has no inline script', async () => {
-  const r = await setup().app.fetch(new Request('http://test/'));
-  const csp = r.headers.get('content-security-policy')!;
+// ---- headers (audit 8): the page headers are nginx's job now (web/nginx.conf); the api sets the photo headers ----
+test('nginx sends the page headers, and the built page has no inline script', () => {
+  const conf = readFileSync('web/nginx.conf', 'utf8'), headers = readFileSync('web/headers.conf', 'utf8');
+  const csp = headers.match(/Content-Security-Policy "([^"]+)"/)![1];
   assert.match(csp, /default-src 'self'/);
-  assert.ok(!/script-src[^;]*unsafe/.test(csp));
-  assert.equal(r.headers.get('x-frame-options'), 'DENY');
-  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(r.headers.get('referrer-policy'), 'same-origin');
-  assert.ok(!/<script>/.test(await r.text()));
+  assert.ok(!/script-src/.test(csp) && !/default-src[^;]*unsafe/.test(csp));
+  assert.match(csp, /frame-ancestors 'none'/);
+  for (const h of ['X-Frame-Options "DENY"', 'X-Content-Type-Options "nosniff"', 'Referrer-Policy "same-origin"']) assert.ok(headers.includes(h), h);
+  assert.ok(!/Strict-Transport-Security/i.test(headers));
+  assert.match(conf, /listen 3000;/);
+  assert.match(conf, /location \/api\//);
+  assert.match(conf, /location \/mcp/);
+  assert.ok(!/<script>/.test(readFileSync('web/index.html', 'utf8')));
 });
 
 test('cover photos are served as inert images', async () => {

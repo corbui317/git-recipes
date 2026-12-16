@@ -11,7 +11,7 @@ echo "$*" >> "$CALLS"
 case "$1 $2" in
   "buildx imagetools") echo sha256:new ;;
   "inspect -f") echo "$HEALTH" ;;
-  "compose up") [ "$3 $4" = "-d " ] && echo bad > data/db ;;
+  "compose up") [ "$3 $4" = "-d --remove-orphans" ] && echo bad > data/db ;;
 esac
 exit 0`;
 
@@ -35,18 +35,20 @@ function poll(health: string) {
 
 test('a healthy image is deployed after a backup taken with the app stopped', () => {
   const { read, calls, backups } = poll('healthy');
-  assert.equal(read('.deploy/deployed').trim(), 'sha256:new');
+  assert.equal(read('.deploy/deployed').trim(), 'sha256:new sha256:new');
   assert.equal(backups.length, 1);
   assert.equal(read(`backups/${backups[0]}/db`), 'good');
-  assert.ok(calls.indexOf('compose stop') < calls.indexOf('compose up -d'));
+  assert.ok(calls.indexOf('compose stop') < calls.indexOf('compose up -d --remove-orphans'));
 });
 
 test('an unhealthy image is rolled back with its data and skipped', () => {
   const { read, calls } = poll('unhealthy');
   assert.equal(read('data/db'), 'good');
-  assert.equal(read('.deploy/skipped').trim(), 'sha256:new');
+  assert.equal(read('.deploy/skipped').trim(), 'sha256:new sha256:new');
   assert.equal(read('.deploy/deployed'), '');
-  assert.ok(calls.includes('tag git-recipes:previous ghcr.io/corbui317/git-recipes:main'));
+  assert.ok(calls.includes('tag git-recipes-api:previous ghcr.io/corbui317/git-recipes-api:main'));
+  assert.ok(calls.includes('tag git-recipes-web:previous ghcr.io/corbui317/git-recipes-web:main'));
+  assert.ok(calls.includes('pull -q ghcr.io/corbui317/git-recipes-web:main'));
   assert.equal(calls.at(-1), 'compose up -d --pull never');
 });
 

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { HttpError } from './http.ts';
 import { openDb } from './db.ts';
-import { readFileSync, mkdirSync, mkdtempSync, chmodSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, chmodSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { lookup as dnsLookup } from 'node:dns/promises';
@@ -43,16 +43,6 @@ export type Ctx = {
 export type Handler = (c: Ctx) => unknown | Promise<unknown>;
 // `open` routes need no sign-in; `image` routes take an image body instead of JSON.
 export type Route = [method: string, pattern: RegExp, handler: Handler, open?: boolean, image?: boolean];
-
-const pub = (f: string) => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
-
-const FILES: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css', '/favicon.svg': 'favicon.svg', '/table.svg': 'table.svg' };
-const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
-
-const PAGE_HEADERS = {
-  'content-security-policy': "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
-  'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
-};
 
 // `net` is injectable so tests never touch the network.
 // `env` is injectable too: PUBLIC_URL, OIDC_*, TRUST_PROXY, SESSION_DAYS, AUDIT_* come from it.
@@ -96,8 +86,6 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
     // /api/token/x runs the Cook-level /api/x handler, for a bearer token only (checked below).
     const viaToken = rawUrl.pathname.startsWith('/api/token/');
     const url = viaToken ? new URL('/api/' + rawUrl.pathname.slice('/api/token/'.length) + rawUrl.search, rawUrl) : rawUrl;
-    if (req.method === 'GET' && FILES[url.pathname])
-      return new Response(pub(FILES[url.pathname]), { headers: { 'content-type': TYPES[FILES[url.pathname].split('.')[1]], ...PAGE_HEADERS } });
     const cookies: string[] = [];
     try {
       let route: Route | undefined;

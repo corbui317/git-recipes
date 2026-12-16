@@ -74,12 +74,6 @@ test('invalid recipes are rejected', async () => {
   assert.equal((await admin.post('/api/recipes', { ...pancakes(), servings: 0 })).status, 400);
 });
 
-test('recipe view is usable on a phone', async () => {
-  const { admin } = await adminClient();
-  const html = (await admin.get('/')).body;
-  assert.match(html, /name="viewport" content="width=device-width/);
-});
-
 test('ingredient and step ids that could break out of HTML are refused', async () => {
   const { admin } = await adminClient();
   const bad = { ...pancakes(), ingredients: [{ id: 'x"><img src=x onerror=alert(1)>', item: 'egg' }] };

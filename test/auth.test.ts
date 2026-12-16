@@ -30,8 +30,6 @@ test('log in and log out', async () => {
   assert.equal((await c.get('/api/me')).status, 401);
 });
 
-test('serves the browser app', async () => {
-  const r = await setup().client().get('/');
-  assert.equal(r.status, 200);
-  assert.match(r.body, /<html/);
+test('the api serves no pages: the web container does', async () => {
+  assert.equal((await setup().client().get('/')).status, 404);
 });

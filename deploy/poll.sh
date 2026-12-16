@@ -1,10 +1,11 @@
 #!/bin/bash
-# Auto-deploy: if the `main` image changed, back up data/, pull, restart, check health.
-# Unhealthy -> restore previous image + data, skip that version for good, notify.
+# Auto-deploy: if the `main` api or web image changed, back up data/, pull both, restart, check health of both.
+# Unhealthy -> restore both previous images + data, skip that version for good, notify.
 # Run by a systemd timer every 5 minutes (see install.sh). Optional NOTIFY_URL (Discord webhook) in .env.
 # Usage: poll.sh [deploy-dir]   (default: folder this script lives in)
 DIR="${1:-$(cd "$(dirname "$0")" && pwd)}"
-IMG=ghcr.io/corbui317/git-recipes:main
+API=ghcr.io/corbui317/git-recipes-api:main
+WEB=ghcr.io/corbui317/git-recipes-web:main
 STATE="$DIR/.deploy"
 LOG="$STATE/deploy.log"
 mkdir -p "$STATE" "$DIR/backups"
@@ -28,31 +29,34 @@ trap 'rmdir "$LOCK"' EXIT
 # Docker not running: log one line, no notification.
 docker info >/dev/null 2>&1 || { log "docker not running, skipping"; exit 0; }
 
-remote=$(docker buildx imagetools inspect "$IMG" --format '{{.Manifest.Digest}}' 2>/dev/null)
-[ -n "$remote" ] || { log "could not read $IMG digest, skipping"; exit 0; }
+# The version is the pair of digests: a change to either image is a new version.
+digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}' 2>/dev/null; }
+api_d=$(digest "$API"); web_d=$(digest "$WEB")
+[ -n "$api_d" ] && [ -n "$web_d" ] || { log "could not read the image digests, skipping"; exit 0; }
+remote="$api_d $web_d"
 [ "$remote" = "$(cat "$STATE/deployed" 2>/dev/null)" ] && exit 0
 grep -qx "$remote" "$STATE/skipped" 2>/dev/null && exit 0
 
 log "new image $remote, deploying"
-# Keep the running image so we can roll back to it.
-docker tag "$IMG" git-recipes:previous 2>/dev/null && had_prev=1
-docker pull -q "$IMG" >/dev/null || { fail "pull failed"; exit 1; }
+# Keep the running images so we can roll back to them.
+docker tag "$API" git-recipes-api:previous 2>/dev/null && docker tag "$WEB" git-recipes-web:previous 2>/dev/null && had_prev=1
+{ docker pull -q "$API" && docker pull -q "$WEB"; } >/dev/null || { fail "pull failed"; exit 1; }
 
 # Stop the app so the SQLite copy is consistent, then back up data/.
 docker compose stop >/dev/null 2>&1
 backup="$DIR/backups/data-$(date +%Y%m%d-%H%M%S)"
 if [ -d data ] && ! cp -a data "$backup"; then
   rm -rf "$backup"
-  # Point the tag back at the running image, or the next run would save the new one as "previous".
-  [ -n "$had_prev" ] && docker tag git-recipes:previous "$IMG"
+  # Point the tags back at the running images, or the next run would save the new ones as "previous".
+  [ -n "$had_prev" ] && docker tag git-recipes-api:previous "$API" && docker tag git-recipes-web:previous "$WEB"
   docker compose start >/dev/null 2>&1
   fail "backup failed, deploy aborted"; exit 1
 fi
 
 # A failed `up` leaves the old container running and healthy, so it must count as unhealthy.
 healthy=
-docker compose up -d >/dev/null 2>&1 && for _ in $(seq 24); do
-  [ "$(docker inspect -f '{{.State.Health.Status}}' git-recipes 2>/dev/null)" = healthy ] && healthy=1 && break
+docker compose up -d --remove-orphans >/dev/null 2>&1 && for _ in $(seq 24); do
+  [ "$(docker inspect -f '{{.State.Health.Status}}' git-recipes-api 2>/dev/null)" = healthy ] && [ "$(docker inspect -f '{{.State.Health.Status}}' git-recipes-web 2>/dev/null)" = healthy ] && healthy=1 && break
   sleep 5
 done
 
@@ -64,10 +68,10 @@ else
   if [ -d "$backup" ]; then rm -rf data && cp -a "$backup" data; fi
   echo "$remote" >> "$STATE/skipped"
   if [ -n "$had_prev" ]; then
-    docker tag git-recipes:previous "$IMG"
+    docker tag git-recipes-api:previous "$API" && docker tag git-recipes-web:previous "$WEB"
     docker compose up -d --pull never >/dev/null 2>&1
   fi
-  fail "new version unhealthy, rolled back and skipped ${remote:7:12}"
+  fail "new version unhealthy, rolled back and skipped ${api_d:7:12}/${web_d:7:12}"
 fi
 
 # Keep the 10 newest backups.

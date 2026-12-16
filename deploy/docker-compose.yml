@@ -1,12 +1,10 @@
-# Git Recipes on your own machine. Follows the `main` image that CI publishes.
+# Git Recipes on your own machine. Follows the `main` images that CI publishes.
 # Run `docker compose up -d` in this folder, then open http://localhost:3000.
 # The first person to sign up becomes the admin. poll.sh keeps it up to date.
 services:
-  git-recipes:
-    image: ghcr.io/corbui317/git-recipes:main
-    container_name: git-recipes
-    ports:
-      - "3001:3000" # change the left number to use another port
+  api:
+    image: ghcr.io/corbui317/git-recipes-api:main
+    container_name: git-recipes-api
     volumes:
       - ./data:/data # the whole cookbook is one SQLite file here: back up this folder
     environment: # all optional: leave them out and everyone signs in with a password. See docs/sign-in.md
@@ -21,13 +19,27 @@ services:
       OIDC_USER_GROUP: ${OIDC_USER_GROUP:-}
       OIDC_GROUPS_CLAIM: ${OIDC_GROUPS_CLAIM:-}
       OIDC_MATCH_CLAIM: ${OIDC_MATCH_CLAIM:-}
-      TRUST_PROXY: ${TRUST_PROXY:-}
+      TRUST_PROXY: ${TRUST_PROXY:-1} # the api always sits behind the web container, which adds the real client address
       SESSION_DAYS: ${SESSION_DAYS:-}
       AUDIT_LOG: ${AUDIT_LOG:-}
       AUDIT_DAYS: ${AUDIT_DAYS:-}
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/auth/config"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+  web:
+    image: ghcr.io/corbui317/git-recipes-web:main
+    container_name: git-recipes-web
+    ports:
+      - "127.0.0.1:3000:3000" # only this machine; Tailscale Serve (see README) is how other devices reach it
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
       interval: 10s
       timeout: 5s
       retries: 3
