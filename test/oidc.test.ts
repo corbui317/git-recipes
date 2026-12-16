@@ -129,7 +129,7 @@ test('the sign-in cookie is Secure only with an https PUBLIC_URL, and server set
   const { admin } = await adminClient(world().t);
   const s = JSON.stringify((await admin.get('/api/settings/server')).body);
   assert.ok(!s.includes('shh-secret'));
-  assert.deepEqual((await t.client().get('/api/auth/config')).body, { password: true, oidc: { label: 'Authentik' }, firstSignup: false });
+  assert.deepEqual((await t.client().get('/api/auth/config')).body, { password: true, oidc: { label: 'Authentik' }, firstSignup: false, passkeys: true });
 });
 
 test('half-set-up OIDC is a clear error', () => {

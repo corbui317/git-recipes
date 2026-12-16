@@ -11,6 +11,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const $ = (x) => document.getElementById(x);
 const nav = (h) => { location.hash = h; };
 const fail = (e) => { const m = $('msg'); if (m) m.textContent = e.message; else alert(e.message); };
+// Passkeys: the browser turns the server's JSON options into a prompt and back (Chrome 129+, Safari 18.4+, Firefox 119+).
+const passkeysOk = () => typeof PublicKeyCredential !== 'undefined' && !!PublicKeyCredential.parseCreationOptionsFromJSON;
+const makePasskey = async (o) => (await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(o) })).toJSON();
+const getPasskey = async (o) => (await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(o) })).toJSON();
+const prompted = (e) => (e.name === 'NotAllowedError' ? new Error('The passkey prompt was cancelled or timed out.') : e);
 const today = () => new Date().toISOString().slice(0, 10);
 
 // One delegated click handler per screen: elements say what they do with data-act.
@@ -48,6 +53,7 @@ async function loginView(msg = '') {
   const err = msg || new URLSearchParams(location.hash.slice(1)).get('oidc_error') || '';
   if (location.hash.includes('oidc_error')) history.replaceState(null, '', location.pathname);
   const showForm = cfg.password || invite || location.hash.includes('password');
+  const pk = cfg.passkeys && passkeysOk();
   const pwForm = invite
     ? '<button class="primary" data-a="signup">Accept invite</button><p class="foot muted">Already a Cook? <button class="link" data-a="login">Log in</button></p>'
     : cfg.firstSignup ? '<button class="primary" data-a="signup">Create the first account</button><p class="foot muted">You will be the Admin.</p>'
@@ -56,11 +62,42 @@ async function loginView(msg = '') {
     <p class="brand"><img src="/favicon.svg" alt="">Git Recipes</p><h1>${invite ? 'You’re invited' : 'Good to see you'}</h1>
     <p class="muted">${invite ? 'Pick a name and password to join.' : cfg.firstSignup ? 'Set up your kitchen to get started.' : 'Sign in to start cooking.'}</p><p class="err" id="msg" role="status">${esc(err)}</p>
     ${cfg.oidc ? `<a class="btn primary" href="/api/auth/oidc/start">Sign in with ${esc(cfg.oidc.label)}</a>` : ''}
-    ${cfg.oidc && showForm ? '<div class="or">or use your password</div>' : ''}
+    ${pk ? `<button class="btn primary" data-act="${invite || cfg.firstSignup ? 'pksign' : 'pklogin'}">${invite ? 'Join with a passkey' : cfg.firstSignup ? 'Create the first account with a passkey' : 'Sign in with a passkey'}</button>` : ''}
+    ${(cfg.oidc || pk) && showForm ? `<div class="or">or use your password</div>` : ''}
     ${showForm ? `<form id="f"><label>Name<input name="name" autocomplete="username" required></label>
       <label>Password<input name="password" type="password" autocomplete="${invite ? 'new' : 'current'}-password" required></label>${pwForm}</form>`
-      : '<p class="foot"><button class="link" data-act="pwd">Sign in with password</button></p>'}</div></main>`;
-  acts = { pwd: () => { location.hash = 'password'; loginView(); } };
+      : '<p class="foot"><button class="link" data-act="pwd">Sign in with password</button></p>'}
+    ${pk && !invite && !cfg.firstSignup ? `<p class="foot"><button class="link" data-act="dev">Use a device code</button></p><form id="dc" hidden><label>Device code<input name="code" autocomplete="off" placeholder="XXXX-XXXX-XXXX" required></label><label>Name this device<input name="name" placeholder="Phone" autocomplete="off"></label><button class="primary">Add a passkey</button></form>` : ''}</div></main>`;
+  const say = (m) => { $('msg').textContent = m; };
+  acts = {
+    pwd: () => { location.hash = 'password'; loginView(); },
+    pklogin: async () => {
+      try {
+        const { options, flow } = await api('POST', '/auth/passkey/options');
+        await api('POST', '/auth/passkey/login', { flow, response: await getPasskey(options) });
+        location.hash = ''; home();
+      } catch (e) { say(prompted(e).message); }
+    },
+    pksign: async () => {
+      const name = $('f')?.elements.name.value.trim();
+      if (!name) return say('Pick a name first.');
+      try {
+        const { options, flow } = await api('POST', '/auth/passkey/signup-options', { name, invite });
+        await api('POST', '/auth/passkey/signup', { flow, response: await makePasskey(options), passkeyName: 'This device' });
+        location.hash = ''; home();
+      } catch (e) { say(prompted(e).message); }
+    },
+    dev: () => { $('dc').hidden = false; $('dc').elements.code.focus(); },
+  };
+  if ($('dc')) $('dc').onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(e.target));
+    try {
+      const { options, flow } = await api('POST', '/auth/device-code/options', { code: v.code });
+      await api('POST', '/auth/device-code/redeem', { flow, response: await makePasskey(options), name: v.name });
+      say('Passkey added. Now use "Sign in with a passkey".'); e.target.hidden = true;
+    } catch (err) { say(prompted(err).message); }
+  };
   if (!showForm) return;
   $('f').onsubmit = async (e) => {
     e.preventDefault();
@@ -342,7 +379,7 @@ function sideBySide(changes, pick) {
 
 const SCOPES = ['recipes', 'cooklog', 'shopping', 'favourites'];
 async function settingsView(msg = '') {
-  const admin = me.role === 'admin', toks = await api('GET', '/tokens'), [cooks, cats, srv, log] = admin ? await Promise.all([api('GET', '/users?removed=1'), api('GET', '/categories'), api('GET', '/settings/server'), api('GET', '/audit?limit=100')]) : [];
+  const admin = me.role === 'admin', toks = await api('GET', '/tokens'), pkOn = passkeysOk() && (await api('GET', '/auth/config')).passkeys, pks = pkOn ? await api('GET', '/passkeys') : [], [cooks, cats, srv, log] = admin ? await Promise.all([api('GET', '/users?removed=1'), api('GET', '/categories'), api('GET', '/settings/server'), api('GET', '/audit?limit=100')]) : [];
   shell(`<h1>Settings</h1><p class="err" id="msg">${esc(msg)}</p>
     <h2>You</h2><div class="panel stack">
       <form id="th" class="row"><label>Theme <select name="theme">${[['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${v === me.theme ? 'selected' : ''}>${l}</option>`).join('')}</select></label></form>
@@ -352,6 +389,12 @@ async function settingsView(msg = '') {
       <p><button data-act="all">Sign out everywhere</button> <span class="muted">Ends every session of yours, on every device, including this one.</span></p>
       ${me.oidc.linked ? `<p class="muted">Your role is set by ${esc(me.oidc.label)}: ${me.role === 'admin' ? 'Admin' : 'Cook'}.</p>` : ''}
     </div>
+    ${pkOn ? `<h2>Passkeys</h2><div class="panel stack">
+      <p class="muted">Sign in with Face ID, Touch ID or a fingerprint instead of a password. Up to 20.</p>
+      <ul>${pks.map((k) => `<li>${esc(k.name)} <span class="muted">added ${esc(k.createdAt.slice(0, 10))}${k.lastUsedAt ? ' · last used ' + esc(k.lastUsedAt.slice(0, 10)) : ' · never used'}</span> <button class="link" data-act="pkren" data-id="${esc(k.id)}" data-name="${esc(k.name)}">rename</button> <button class="link" data-act="pkrm" data-id="${esc(k.id)}">remove</button></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
+      <p class="muted">Adding or removing a passkey, or making a device code, asks you to confirm it is you: ${me.hasPassword ? 'type your password here, or leave it empty to use a passkey.' : 'you will be asked for a passkey.'}</p>
+      <div class="row">${me.hasPassword ? '<input id="pkpw" type="password" autocomplete="current-password" aria-label="Current password" placeholder="Current password">' : ''}<input id="pkname" aria-label="Passkey name" placeholder="Name, e.g. Phone"><button data-act="pkadd">Add a passkey</button></div>
+      <p><button data-act="pkdev">Make a device code</button> <span class="muted">For a new phone: enter the code on its sign-in page. Good for 10 minutes and one passkey.</span></p><p id="dcode"></p></div>` : ''}
     <h2>API tokens</h2><div class="panel stack">
       <p class="muted">For scripts and Claude. A token can read or change only what you tick, never admin pages, deleting recipes or Settings. The routes are listed in api/openapi.yaml.</p>
       <ul>${toks.map((t) => `<li>${esc(t.name)} <span class="muted">${SCOPES.filter((s) => t.scopes[s] !== 'off').map((s) => s + ': ' + t.scopes[s]).join(', ')} · expires ${esc(t.expiresAt.slice(0, 10))}${t.lastUsedAt ? ' · last used ' + esc(t.lastUsedAt.slice(0, 10)) : ' · never used'}</span> <button class="link" data-act="trev" data-id="${t.id}">revoke</button></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
@@ -384,7 +427,25 @@ async function settingsView(msg = '') {
     trev: (b) => confirm('Revoke this token? Anything using it stops working.') && run(api('DELETE', `/tokens/${b.dataset.id}`)),
     all: async () => { if (confirm('Sign out everywhere, including here?')) { await api('POST', '/logout-all'); loginView(); } },
     link: async () => { location.href = (await api('POST', '/auth/oidc/link')).url; },
+    pkadd: () => withProof('add', async (proof) => {
+      const { options, flow } = await api('POST', '/passkeys/register-options');
+      await api('POST', '/passkeys', { flow, response: await makePasskey(options), name: $('pkname').value, proof });
+      settingsView('Passkey added');
+    }),
+    pkrm: (b) => confirm('Remove this passkey?') && withProof('remove', async (proof) => { await api('POST', `/passkeys/${b.dataset.id}/remove`, { proof }); settingsView('Passkey removed'); }),
+    pkren: (b) => { const name = prompt('New name', b.dataset.name); if (name) return run(api('PATCH', `/passkeys/${b.dataset.id}`, { name })); },
+    pkdev: () => withProof('device', async (proof) => {
+      const d = await api('POST', '/passkeys/device-code', { proof });
+      $('dcode').innerHTML = `Enter this on the new device within 10 minutes (shown once): <b>${esc(d.code)}</b>`;
+    }),
   });
+  // Fresh proof: the typed password, else a passkey prompt.
+  const withProof = async (action, fn) => {
+    try {
+      const pw = $('pkpw')?.value;
+      await fn(pw ? { password: pw } : await (async () => { const { options, flow } = await api('POST', '/passkeys/proof-options', { action }); return { flow, response: await getPasskey(options) }; })());
+    } catch (e) { settingsView(prompted(e).message); }
+  };
   if (!admin) return;
   app.onchange = (e) => {
     if (e.target.dataset.role) run(api('PATCH', `/users/${e.target.dataset.role}`, { role: e.target.value }));

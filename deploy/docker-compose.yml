@@ -1,5 +1,5 @@
 # Git Recipes on your own machine. Follows the `main` image that CI publishes.
-# Run `docker compose up -d` in this folder, then open http://localhost:3001.
+# Run `docker compose up -d` in this folder, then open http://localhost:3000.
 # The first person to sign up becomes the admin. poll.sh keeps it up to date.
 services:
   git-recipes:
@@ -11,6 +11,8 @@ services:
       - ./data:/data # the whole cookbook is one SQLite file here: back up this folder
     environment: # all optional: leave them out and everyone signs in with a password. See docs/sign-in.md
       PUBLIC_URL: ${PUBLIC_URL:-}
+      RP_ID: ${RP_ID:-}
+      ORIGIN: ${ORIGIN:-}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}

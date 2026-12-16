@@ -5,6 +5,7 @@ import { tx } from './db.ts';
 import { hash, check, checkDummy, checkPolicy } from './password.ts';
 import { sign, cookieName } from './session.ts';
 import { maskEmail } from './audit.ts';
+import { rpOf } from './passkeys.ts';
 
 export function startSession({ db, setCookie, session }: Ctx, userId: number) {
   const { session_version } = db.prepare('SELECT session_version FROM users WHERE id = ?').get(userId) as any;
@@ -12,9 +13,12 @@ export function startSession({ db, setCookie, session }: Ctx, userId: number) {
   setCookie(`${cookieName(session.secure)}=${sign(session.secret, userId, exp, session_version)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${session.days * 86_400}`);
 }
 // Ends every session of a Cook (sign out everywhere, a new password, removal).
-export const endSessions = (db: Ctx['db'], userId: number) => { db.prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?').run(userId); };
+export const endSessions = (db: Ctx['db'], userId: number) => {
+  db.prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?').run(userId);
+  db.prepare('DELETE FROM device_codes WHERE user_id = ?').run(userId); // a device code dies with the sessions
+};
 const clearCookies = (c: Ctx) => ['__Host-sid', 'sid'].forEach((n) => c.setCookie(`${n}=; Path=/; Max-Age=0`));
-const taken = (e: any) => { if (/UNIQUE/.test(e?.message)) throw new HttpError(409, 'name taken'); throw e; };
+const taken = (e: any): never => { if (/UNIQUE/.test(e?.message)) throw new HttpError(409, 'name taken'); throw e; };
 const INVITE_MS = 7 * 86_400_000;
 
 const sha = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -38,6 +42,38 @@ const resetTarget = (c: Ctx, token: string) => {
   return u as { id: number; name: string; role: string };
 };
 
+// Sign-up needs an invite, except for the very first Cook. A wrong invite counts against the sender's address.
+const noCooks = (db: Ctx['db']) => (db.prepare('SELECT COUNT(*) n FROM users').get() as any).n === 0;
+export function signupGate(c: Ctx, invite: unknown) {
+  c.throttle.gate(c.ip);
+  const ok = typeof invite === 'string' && c.db.prepare('SELECT 1 FROM invites WHERE token_hash = ? AND used_by IS NULL AND expires_at > ?').get(sha(invite), Date.now());
+  if (!noCooks(c.db) && !ok) {
+    c.throttle.fail(c.ip);
+    c.audit('auth.invite.fail');
+    throw new HttpError(403, 'signup is closed: an invite is required');
+  }
+}
+export function freeName(c: Ctx, name: unknown) {
+  const n = text(name, LIMIT.name, 'name');
+  if (c.db.prepare('SELECT 1 FROM users WHERE lower(name) = lower(?)').get(n)) throw new HttpError(409, 'name taken');
+  return n;
+}
+// Makes the Cook and spends the invite in one transaction. `extra` runs inside it (a passkey, say). pw is null for a passkey-only Cook.
+export function createCook(c: Ctx, n: string, pw: string | null, invite: unknown, extra?: (id: number) => void) {
+  try {
+    return tx(c.db, () => {
+      const isFirst = noCooks(c.db); // checked again: another sign-up may have run while the password was hashing
+      if (!isFirst && !c.db.prepare('UPDATE invites SET used_by = 0 WHERE token_hash = ? AND used_by IS NULL AND expires_at > ?').run(sha(String(invite)), Date.now()).changes)
+        throw new HttpError(403, 'signup is closed: an invite is required');
+      const role = isFirst ? 'admin' : 'cook';
+      const id = Number(c.db.prepare('INSERT INTO users (name, password, role) VALUES (?, ?, ?)').run(n, pw, role).lastInsertRowid);
+      if (!isFirst) c.db.prepare('UPDATE invites SET used_by = ? WHERE token_hash = ?').run(id, sha(String(invite)));
+      extra?.(id);
+      return { id, role };
+    });
+  } catch (e) { return taken(e); }
+}
+
 const me = (c: Ctx) => {
   const u = c.db.prepare('SELECT id, name, role, theme, email, password IS NOT NULL AS hasPassword FROM users WHERE id = ?').get(c.user!.id) as any;
   const l = c.db.prepare('SELECT email, name, last_login lastLogin FROM oidc_identities WHERE user_id = ?').get(c.user!.id) as any;
@@ -45,7 +81,7 @@ const me = (c: Ctx) => {
 };
 
 // The Admin switch hides password sign-in for Cooks; Admins can always use their password.
-const passwordLoginOn = (c: Ctx) => (c.db.prepare("SELECT value FROM settings WHERE key = 'password_login'").get() as any)?.value !== 'off';
+export const passwordLoginOn = (c: Ctx) => (c.db.prepare("SELECT value FROM settings WHERE key = 'password_login'").get() as any)?.value !== 'off';
 export const activeAdmins = (db: Ctx['db']) => (db.prepare("SELECT COUNT(*) n FROM users WHERE role = 'admin' AND removed = 0").get() as any).n as number;
 
 export const requireAdmin = (c: Ctx) => {
@@ -56,32 +92,12 @@ export const authRoutes: Route[] = [
   ['POST', /^\/api\/signup$/, async (c) => {
     const { name, password, invite } = c.body;
     if (typeof name !== 'string' || typeof password !== 'string' || !name || !password) throw new HttpError(400, 'name and password required');
-    c.throttle.gate(c.ip);
-    const first = () => (c.db.prepare('SELECT COUNT(*) n FROM users').get() as any).n === 0;
-    const inviteOk = () => typeof invite === 'string' && c.db.prepare('SELECT 1 FROM invites WHERE token_hash = ? AND used_by IS NULL AND expires_at > ?').get(sha(invite), Date.now());
-    if (!first() && !inviteOk()) {
-      c.throttle.fail(c.ip);
-      c.audit('auth.invite.fail');
-      throw new HttpError(403, 'signup is closed: an invite is required');
-    }
-    const n = text(name, LIMIT.name, 'name');
-    if (c.db.prepare('SELECT 1 FROM users WHERE lower(name) = lower(?)').get(n)) throw new HttpError(409, 'name taken');
-    const pw = await hash(checkPolicy(password));
-    let id: number, role: string;
-    try {
-      ({ id, role } = tx(c.db, () => {
-        const isFirst = first(); // checked again: another sign-up may have run while the password was hashing
-        if (!isFirst && !c.db.prepare('UPDATE invites SET used_by = 0 WHERE token_hash = ? AND used_by IS NULL AND expires_at > ?').run(sha(String(invite)), Date.now()).changes)
-          throw new HttpError(403, 'signup is closed: an invite is required');
-        const role = isFirst ? 'admin' : 'cook';
-        const id = Number(c.db.prepare('INSERT INTO users (name, password, role) VALUES (?, ?, ?)').run(n, pw, role).lastInsertRowid);
-        if (!isFirst) c.db.prepare('UPDATE invites SET used_by = ? WHERE token_hash = ?').run(id, sha(String(invite)));
-        return { id, role };
-      }));
-    } catch (e) { taken(e); }
-    startSession(c, id!);
-    c.audit('auth.signup', { actor: id!, detail: { role: role! } });
-    return { id: id!, name: n, role: role!, __status: 201 };
+    signupGate(c, invite);
+    const n = freeName(c, name);
+    const { id, role } = createCook(c, n, await hash(checkPolicy(password)), invite);
+    startSession(c, id);
+    c.audit('auth.signup', { actor: id, detail: { role } });
+    return { id, name: n, role, __status: 201 };
   }, true],
   ['POST', /^\/api\/login$/, async (c) => {
     const { name, password } = c.body;
@@ -184,7 +200,7 @@ export const authRoutes: Route[] = [
     return { signedIn: true, id: u.id, name: u.name, role: u.role };
   }, true],
   ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: c.oidc ? { label: c.oidc.cfg.label } : null,
-    firstSignup: (c.db.prepare('SELECT COUNT(*) n FROM users').get() as any).n === 0 }), true],
+    firstSignup: noCooks(c.db), passkeys: !!rpOf(c.env) }), true],
   ['GET', /^\/api\/settings\/server$/, (c) => {
     requireAdmin(c);
     return { passwordLogin: passwordLoginOn(c), oidc: { configured: !!c.oidc, label: c.oidc?.cfg.label ?? null } };
@@ -216,7 +232,8 @@ export const authRoutes: Route[] = [
     if (id === c.user!.id) throw new HttpError(400, 'cannot remove yourself');
     const u = c.db.prepare('SELECT role, removed FROM users WHERE id = ?').get(id) as any;
     if (u && !u.removed && u.role === 'admin' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
-    c.db.prepare('UPDATE users SET removed = 1, session_version = session_version + 1 WHERE id = ?').run(id);
+    c.db.prepare('UPDATE users SET removed = 1 WHERE id = ?').run(id);
+    endSessions(c.db, id); // also voids a device code, so a restore can't revive it
     c.db.prepare('DELETE FROM reset_tokens WHERE user_id = ?').run(id); // a restore must not revive an old link
     c.audit('admin.remove', { target: id });
   }],

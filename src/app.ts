@@ -16,6 +16,7 @@ import { auditRoutes, record } from './audit.ts';
 import { loadSecret, sessionFrom } from './session.ts';
 import { makeThrottle, type Throttle } from './throttle.ts';
 import { oidcRoutes, makeOidc, type Oidc } from './oidc.ts';
+import { passkeyRoutes, makeFlows, type Flows } from './passkeys.ts';
 import { tokenRoutes, findToken, allowed, type TokenUser } from './tokens.ts';
 
 export { HttpError };
@@ -34,6 +35,7 @@ export type Ctx = {
   env: Record<string, string | undefined>;
   ip: string;
   throttle: Throttle;
+  flows: Flows;
   token: TokenUser['token'] | null;
   session: { secret: Buffer; secure: boolean; days: number };
   audit: (kind: string, o?: { actor?: number | null; target?: number | null; detail?: Record<string, unknown> }) => void;
@@ -62,12 +64,12 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
   // Files made by an older version may be world-readable.
   for (const f of [dir, dataDir, dbPath]) try { chmodSync(f, f === dbPath ? 0o600 : 0o700); } catch {}
   for (const f of readdirSync(dataDir)) try { chmodSync(join(dataDir, f), 0o600); } catch {}
-  const routes: Route[] = [...authRoutes, ...auditRoutes, ...recipeRoutes, ...coverRoutes, ...favouriteRoutes, ...cookLogRoutes, ...shoppingRoutes, ...importRoutes, ...oidcRoutes, ...tokenRoutes];
+  const routes: Route[] = [...authRoutes, ...auditRoutes, ...recipeRoutes, ...coverRoutes, ...favouriteRoutes, ...cookLogRoutes, ...shoppingRoutes, ...importRoutes, ...oidcRoutes, ...tokenRoutes, ...passkeyRoutes];
   const netFull: Net = { fetch: globalThis.fetch, importFetch: net.fetch ?? guardedFetch, lookup: dnsLookup, ...net };
   const oidc = makeOidc(env, netFull);
   const secure = !!env.PUBLIC_URL?.startsWith('https://');
   const session = { secret: loadSecret(dir), secure, days: Number(env.SESSION_DAYS) > 0 ? Number(env.SESSION_DAYS) : 90 };
-  const throttle = makeThrottle(), tokenThrottle = makeThrottle();
+  const throttle = makeThrottle(), tokenThrottle = makeThrottle(), flows = makeFlows();
 
   // Writes must come from the app's own origin: Sec-Fetch-Site, or else an Origin equal to PUBLIC_URL (or the Host).
   const sameOrigin = (req: Request) => {
@@ -137,7 +139,7 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
         }
       }
       const c: Ctx = {
-        db, req, url, params, body, user, dataDir, net: netFull, oidc, env, ip, throttle, session, token: tok?.token ?? null,
+        db, req, url, params, body, user, dataDir, net: netFull, oidc, env, ip, throttle, flows, session, token: tok?.token ?? null,
         setCookie: (v) => cookies.push(secure ? v + '; Secure' : v),
         audit: (kind, o) => record(db, env, kind, { actor: c.user?.id, ip, ...o }),
       };
