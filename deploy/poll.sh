@@ -9,7 +9,11 @@ STATE="$DIR/.deploy"
 LOG="$STATE/deploy.log"
 mkdir -p "$STATE" "$DIR/backups"
 cd "$DIR" || exit 1
-[ -f .env ] && . ./.env
+# .env is read as data, never run: poll.sh only needs NOTIFY_URL from it (surrounding single quotes are dropped).
+if [ -f .env ]; then
+  url=$(sed -n "s/^NOTIFY_URL=//p" .env | tail -n 1 | sed "s/^'\(.*\)'\$/\1/")
+  [ -n "$url" ] && NOTIFY_URL=$url
+fi
 
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 notify() { [ -n "$NOTIFY_URL" ] && curl -fsS -m 10 -H 'Content-Type: application/json' -d "{\"content\":\"Git Recipes deploy: $1\"}" "$NOTIFY_URL" >/dev/null 2>&1; }

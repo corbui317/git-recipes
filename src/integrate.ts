@@ -1,6 +1,7 @@
 // Merge and Pull are one flow: a source of changes is previewed, then committed onto the Main line.
 import type { DatabaseSync } from 'node:sqlite';
 import { HttpError } from './http.ts';
+import { tx } from './db.ts';
 import * as history from './history.ts';
 import { merge, apply, type Choices, type MergeResult } from './merge.ts';
 
@@ -38,7 +39,9 @@ export function commit(db: DatabaseSync, s: Incoming, authorId: number, choices:
     if (!e.unresolved) throw e;
     throw new HttpError(409, 'unresolved conflicts', { conflicts: e.unresolved });
   }
-  const versionId = history.save(db, { recipeId: s.recipeId, branchId: null, content, note, authorId, parent2: s.tip });
-  s.moved();
-  return { versionId };
+  return tx(db, () => {
+    const versionId = history.save(db, { recipeId: s.recipeId, branchId: null, content, note, authorId, parent2: s.tip });
+    s.moved();
+    return { versionId };
+  });
 }

@@ -23,13 +23,22 @@ Every 5 minutes `poll.sh` checks whether the `main` image changed. If so it:
 Log: `/opt/git-recipes/.deploy/deploy.log`. If Docker is not running it logs one line and tries again later.
 To retry a skipped version, delete its line from `.deploy/skipped`. Check the timer with `systemctl list-timers git-recipes.timer`.
 
+## Upgrading to the hardened server (v3)
+
+- **Everyone signs in again once.** Sessions are now signed cookies, so the old session table is dropped. Deleting `data/secret` later signs everyone out the same way.
+- Unused invite links from before stop working (invites are stored hashed now and last 7 days): make new ones in Settings › Server.
+- The app runs as the unprivileged `node` user. On start the container hands `/data` to that user (files are `0600`, folders `0700`), so the deploy user needs to be uid 1000 to back up `data/`.
+- Names must be unique ignoring capitals and spaces. If two existing Cooks clash, the app refuses to start and names the pair: rename one, then start it again.
+- New optional settings (saved by `install.sh` in `.env`): `TRUST_PROXY=1` behind a reverse proxy or Tailscale Serve, so the sign-in throttle sees real addresses (it reads the last `X-Forwarded-For` entry; leave it off when the app is reached directly), `SESSION_DAYS` (default 90), `AUDIT_LOG=0` to turn the activity log off, `AUDIT_DAYS` (default 90).
+- Settings › Server now shows the activity log; every Cook has **Sign out everywhere** on Settings.
+
 ## Account recovery
 
 Shell access to the server proves you own it. Run these on the server; the tool never takes a password.
 `reset` prints a one-use link, valid for 1 hour, that lets the Cook pick a new password (a newer link replaces an older one). Set `PUBLIC_URL` to get a full link; otherwise it prints the path and you put the server address in front.
 
 ```sh
-CLI='sudo docker exec git-recipes node --disable-warning=ExperimentalWarning src/cli.ts'
+CLI='sudo docker exec -u node git-recipes node --disable-warning=ExperimentalWarning src/cli.ts'
 $CLI list                # id, name, role, removed, sign-in (password / oidc / both)
 $CLI reset <name>        # one-time reset link (refuses removed Cooks: restore first)
 $CLI make-admin <name>   # for an OIDC Cook the provider groups set the role again on next sign-in

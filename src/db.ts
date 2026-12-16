@@ -74,7 +74,26 @@ CREATE TABLE oidc_identities (
   // Account recovery: one reset link per Cook (a new one replaces the old); only the sha256 of the token is stored
   `CREATE TABLE reset_tokens (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);`,
+  // v3 hardening: sessions become signed cookies (everyone signs in again once), names are trimmed and unique ignoring case,
+  // invites are stored hashed and expire (unused old ones can't be hashed in SQL, so they are dropped), and the activity log.
+  `
+DROP TABLE sessions;
+ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0;
+UPDATE users SET name = trim(name);
+CREATE UNIQUE INDEX users_name_ci ON users(lower(name));
+DROP TABLE invites;
+CREATE TABLE invites (token_hash TEXT PRIMARY KEY, used_by INTEGER, expires_at INTEGER NOT NULL);
+CREATE TABLE audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor_id INTEGER, kind TEXT NOT NULL, target_id INTEGER, ip TEXT, detail TEXT);
+`,
 ];
+const CI_NAMES = 5; // index of the step that makes names unique ignoring case
+
+// Runs `fn` as one all-or-nothing write. Keep it synchronous: another request must never run inside the transaction.
+export function tx<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec('BEGIN');
+  try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
 
 export function openDb(path: string) {
   const db = new DatabaseSync(path, { timeout: 5000 });
@@ -83,6 +102,10 @@ export function openDb(path: string) {
   if (done === 0 && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'users'").get())
     throw new Error(`${path} was made before migrations existed and cannot be upgraded: move the old data folder aside and start fresh`);
   if (done > MIGRATIONS.length) throw new Error(`${path} is from a newer version of the app (schema ${done}, this app knows ${MIGRATIONS.length})`);
+  if (done > 0 && done <= CI_NAMES) {
+    const clash = db.prepare('SELECT lower(trim(name)) n FROM users GROUP BY n HAVING COUNT(*) > 1').all() as any[];
+    if (clash.length) throw new Error(`these Cook names clash when capitals and spaces are ignored: ${clash.map((c) => c.n).join(', ')}. Rename one of each pair, then start again`);
+  }
   if (done < MIGRATIONS.length) {
     db.exec('BEGIN');
     try {

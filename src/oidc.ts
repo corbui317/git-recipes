@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import * as client from 'openid-client';
-import { HttpError, type Ctx, type Route } from './app.ts';
+import { HttpError } from './http.ts';
+import type { Ctx, Route } from './app.ts';
+import { maskEmail } from './audit.ts';
 import { startSession, activeAdmins } from './auth.ts';
 import type { Net } from './import.ts';
 
@@ -44,27 +46,37 @@ const back = (c: Ctx, hash: string, cookies = true) => {
   if (cookies) c.setCookie(`${FLOW_COOKIE}=; Path=/api/auth/oidc; Max-Age=0`);
   return new Response(null, { status: 302, headers: { location: '/#' + hash } });
 };
-const refuse = (c: Ctx, msg: string) => back(c, 'oidc_error=' + encodeURIComponent(msg));
+const refuse = (c: Ctx, msg: string) => {
+  c.audit('auth.login.fail', { detail: { via: 'oidc', reason: msg } });
+  return back(c, 'oidc_error=' + encodeURIComponent(msg));
+};
+const MAX_FLOWS = 1000; // unauthenticated starts must not grow memory without bound
+
+// Starts a sign-in (or, with `link`, a link of the signed-in Cook's account) and returns the provider's address.
+async function begin(c: Ctx, link: boolean) {
+  const o = c.oidc;
+  if (!o) throw new HttpError(404, 'OIDC is not set up');
+  const config = await o.discover().catch(() => { throw new HttpError(502, 'Cannot reach the sign-in provider. Please try again later.'); });
+  const id = randomBytes(16).toString('hex');
+  const flow: Flow = { state: client.randomState(), nonce: client.randomNonce(), verifier: client.randomPKCECodeVerifier(), linkUserId: link ? c.user!.id : null, exp: Date.now() + 10 * 60_000 };
+  for (const [k, f] of o.flows) if (f.exp < Date.now()) o.flows.delete(k);
+  o.flows.set(id, flow);
+  while (o.flows.size > MAX_FLOWS) o.flows.delete(o.flows.keys().next().value!);
+  const url = client.buildAuthorizationUrl(config, {
+    redirect_uri: o.cfg.publicUrl + '/api/auth/oidc/callback', scope: 'openid profile email groups',
+    code_challenge: await client.calculatePKCECodeChallenge(flow.verifier), code_challenge_method: 'S256', state: flow.state, nonce: flow.nonce,
+  });
+  c.setCookie(`${FLOW_COOKIE}=${id}; Path=/api/auth/oidc; HttpOnly; SameSite=Lax; Max-Age=600`);
+  return url.href;
+}
 
 export const oidcRoutes: Route[] = [
+  // Signing in is a page navigation, so a failure is shown on the sign-in page. Linking is a POST, so a link can't be started by a cross-site GET.
   ['GET', /^\/api\/auth\/oidc\/start$/, async (c) => {
-    const o = c.oidc;
-    if (!o) throw new HttpError(404, 'OIDC is not set up');
-    const link = c.url.searchParams.get('link') === '1';
-    if (link && !c.user) throw new HttpError(401, 'login required');
-    let config;
-    try { config = await o.discover(); } catch { return refuse(c, 'Cannot reach the sign-in provider. Please try again later.'); } // a page navigation, so show it on the sign-in page
-    const id = randomBytes(16).toString('hex');
-    const flow: Flow = { state: client.randomState(), nonce: client.randomNonce(), verifier: client.randomPKCECodeVerifier(), linkUserId: link ? c.user!.id : null, exp: Date.now() + 10 * 60_000 };
-    for (const [k, f] of o.flows) if (f.exp < Date.now()) o.flows.delete(k);
-    o.flows.set(id, flow);
-    const url = client.buildAuthorizationUrl(config, {
-      redirect_uri: o.cfg.publicUrl + '/api/auth/oidc/callback', scope: 'openid profile email groups',
-      code_challenge: await client.calculatePKCECodeChallenge(flow.verifier), code_challenge_method: 'S256', state: flow.state, nonce: flow.nonce,
-    });
-    c.setCookie(`${FLOW_COOKIE}=${id}; Path=/api/auth/oidc; HttpOnly; SameSite=Lax; Max-Age=600`);
-    return new Response(null, { status: 302, headers: { location: url.href } });
+    try { return new Response(null, { status: 302, headers: { location: await begin(c, false) } }); }
+    catch (e) { if (e instanceof HttpError && e.status === 502) return refuse(c, e.message); throw e; }
   }, true],
+  ['POST', /^\/api\/auth\/oidc\/link$/, async (c) => ({ url: await begin(c, true) })],
   ['GET', /^\/api\/auth\/oidc\/callback$/, async (c) => {
     const o = c.oidc;
     if (!o) throw new HttpError(404, 'OIDC is not set up');
@@ -120,12 +132,13 @@ function finish(c: Ctx, o: Oidc, claims: Record<string, unknown>, linkUserId: nu
     name = excluded.name, groups = excluded.groups, last_login = excluded.last_login`)
     .run(userId, cfg.issuer, sub, matchValue, email, typeof claims.name === 'string' ? claims.name : null, JSON.stringify(groups), new Date().toISOString());
   if (linkUserId === null) startSession(c, userId);
+  c.audit(linkUserId === null ? 'auth.login.ok' : 'auth.link.ok', { actor: userId, detail: { via: 'oidc', email: email ? maskEmail(email) : null } });
   return back(c, linkUserId === null ? '' : 'settings');
 }
 
 function newCook(c: Ctx, claims: Record<string, unknown>, sub: string, role: string) {
   const base = String(claims.preferred_username || claims.name || sub).trim() || sub;
   let name = base;
-  for (let n = 2; c.db.prepare('SELECT 1 FROM users WHERE name = ?').get(name); n++) name = `${base} ${n}`;
+  for (let n = 2; c.db.prepare('SELECT 1 FROM users WHERE lower(name) = lower(?)').get(name); n++) name = `${base} ${n}`;
   return Number(c.db.prepare('INSERT INTO users (name, password, role) VALUES (?, NULL, ?)').run(name, role).lastInsertRowid);
 }

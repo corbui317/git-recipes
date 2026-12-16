@@ -30,14 +30,15 @@ export const coverRoutes: Route[] = [
   ['GET', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     if (!r.cover) throw new HttpError(404, 'no cover photo');
-    return new Response(readFileSync(photoPath(c, r.id)), { headers: { 'content-type': r.cover, 'cache-control': 'private, max-age=31536000, immutable' } });
+    return new Response(readFileSync(photoPath(c, r.id)), { headers: { 'content-type': r.cover, 'cache-control': 'private, max-age=31536000, immutable',
+      // a crafted image must never act as a page
+      'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin' } });
   }],
   ['PUT', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     requireEdit(c, r);
-    if (!(c.body instanceof Uint8Array)) throw bad('send the image as the request body');
     storeCover(c, r.id, c.body);
-  }],
+  }, false, true],
   ['DELETE', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     requireEdit(c, r);

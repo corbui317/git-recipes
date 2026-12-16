@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { makeResetLink } from './auth.ts';
 import { HttpError } from './http.ts';
+import { record } from './audit.ts';
 
 const USAGE = `usage: cli.ts <command>
   list                 every Cook: id, name, role, removed, sign-in
@@ -21,14 +22,17 @@ export function runOwner(db: DatabaseSync, argv: string[], env: Record<string, s
   if (!u) return fail(`cook not found: ${name}`);
   if (cmd === 'restore') {
     db.prepare('UPDATE users SET removed = 0 WHERE id = ?').run(u.id);
+    record(db, env, 'owner.restore', { target: u.id });
     return { out: `restored ${name}`, code: 0 };
   }
   if (cmd === 'make-admin') {
     db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(u.id);
+    record(db, env, 'owner.make_admin', { target: u.id });
     return { out: `${name} is now an Admin` + (u.oidc ? '\nwarning: this Cook signs in with OIDC, so their role is set again from the provider groups on their next sign-in' : ''), code: 0 };
   }
   try {
     const path = `/#reset=${makeResetLink(db, u.id)}`;
+    record(db, env, 'owner.reset', { target: u.id });
     const base = env.PUBLIC_URL?.replace(/\/+$/, '');
     return { out: base ? base + path : `${path}\nPUBLIC_URL is not set: put the server address in front, for example http://100.84.52.70:3000`, code: 0 };
   } catch (e) {

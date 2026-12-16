@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Ctx, Route } from './app.ts';
-import { HttpError, bad } from './http.ts';
+import { HttpError, LIMIT, bad, text } from './http.ts';
+import { tx } from './db.ts';
 import * as history from './history.ts';
 import { storeCover, copyCover, removeCoverFile } from './cover.ts';
 import { tidyShopping } from './shopping.ts';
@@ -24,7 +25,10 @@ const minutes = (v: unknown, f: string) => {
 
 // Validates input and gives every Ingredient and Step an id, keeping ids already supplied.
 export function normalize(c: any): Content {
-  if (!c || typeof c.title !== 'string' || !c.title.trim()) throw bad('title required');
+  if (!c) throw bad('title required');
+  const title = text(c.title, LIMIT.title, 'title');
+  if ((c.ingredients?.length ?? 0) > LIMIT.lines || (c.steps?.length ?? 0) > LIMIT.lines) throw bad(`at most ${LIMIT.lines} ingredients and ${LIMIT.lines} steps`);
+  if (typeof (c.notes ?? '') !== 'string' || (c.notes ?? '').length > LIMIT.notes) throw bad(`notes must be at most ${LIMIT.notes} characters`);
   if (typeof c.servings !== 'number' || !(c.servings > 0)) throw bad('servings must be a positive number');
   const ids = new Set<string>();
   // Ids are the identity Comparison and Merge key on, so each must be a unique string.
@@ -36,17 +40,20 @@ export function normalize(c: any): Content {
     return id;
   };
   const ingredients = (c.ingredients ?? []).map((i: any): Ingredient => {
-    if (!i || typeof i.item !== 'string' || !i.item.trim()) throw bad('ingredient item required');
+    if (!i) throw bad('ingredient item required');
+    text(i.item, LIMIT.item, 'ingredient item');
     if (i.qty != null && typeof i.qty !== 'number') throw bad('ingredient qty must be a number');
     if ((i.unit != null && typeof i.unit !== 'string') || (i.text != null && typeof i.text !== 'string')) throw bad('ingredient unit and text must be strings');
+    if ((i.unit?.length ?? 0) > LIMIT.item || (i.text?.length ?? 0) > LIMIT.item) throw bad(`ingredient unit and text must be at most ${LIMIT.item} characters`);
     return { id: idOf(i), item: i.item, qty: i.qty ?? null, unit: i.qty == null ? null : i.unit ?? null, text: i.qty == null ? i.text ?? null : null };
   });
   const steps = (c.steps ?? []).map((s: any): Step => {
-    if (!s || typeof s.text !== 'string' || !s.text.trim()) throw bad('step text required');
+    if (!s) throw bad('step text required');
+    text(s.text, LIMIT.step, 'step text');
     return { id: idOf(s), text: s.text };
   });
   return {
-    title: c.title.trim(), ingredients, steps,
+    title, ingredients, steps,
     prepMinutes: minutes(c.prepMinutes, 'prepMinutes'), cookMinutes: minutes(c.cookMinutes, 'cookMinutes'),
     servings: c.servings, notes: typeof c.notes === 'string' ? c.notes : '',
   };
@@ -103,8 +110,11 @@ export const recipeRoutes: Route[] = [
     // An imported Recipe is the importer's own, with its Source address kept.
     const { source, imageUrl } = c.body;
     if (source != null && (typeof source !== 'string' || !/^https?:\/\/\S+$/.test(source))) throw bad('source must be a web address');
-    const id = Number(c.db.prepare('INSERT INTO recipes (owner_id, source) VALUES (?, ?)').run(c.user!.id, source ?? null).lastInsertRowid);
-    history.save(c.db, { recipeId: id, branchId: null, content, note: source ? `Imported from ${source}` : 'First version', authorId: c.user!.id });
+    const id = tx(c.db, () => {
+      const id = Number(c.db.prepare('INSERT INTO recipes (owner_id, source) VALUES (?, ?)').run(c.user!.id, source ?? null).lastInsertRowid);
+      history.save(c.db, { recipeId: id, branchId: null, content, note: source ? `Imported from ${source}`.slice(0, LIMIT.change) : 'First version', authorId: c.user!.id });
+      return id;
+    });
     if (typeof imageUrl === 'string') {
       // the photo is a nicety: a bad or unreachable one must not lose the Recipe
       try { storeCover(c, id, (await safeFetch(c.net, imageUrl, 5_000_000)).body); } catch {}
@@ -208,11 +218,14 @@ export const recipeRoutes: Route[] = [
   ['POST', /^\/api\/recipes\/(\d+)\/fork$/, (c) => {
     const orig = loadRecipe(c, c.params[0]);
     const head = history.head(c.db, orig.id);
-    const id = Number(c.db.prepare('INSERT INTO recipes (owner_id, category_id, original_id, pulled_version_id) VALUES (?,?,?,?)')
-      .run(c.user!.id, orig.category_id, orig.id, head.id).lastInsertRowid);
-    c.db.prepare('INSERT INTO tags (recipe_id, tag) SELECT ?, tag FROM tags WHERE recipe_id = ?').run(id, orig.id);
-    copyCover(c, orig, id);
-    history.save(c.db, { recipeId: id, branchId: null, content: head.content, note: `Forked from version ${head.n}`, authorId: c.user!.id });
+    const id = tx(c.db, () => {
+      const id = Number(c.db.prepare('INSERT INTO recipes (owner_id, category_id, original_id, pulled_version_id) VALUES (?,?,?,?)')
+        .run(c.user!.id, orig.category_id, orig.id, head.id).lastInsertRowid);
+      c.db.prepare('INSERT INTO tags (recipe_id, tag) SELECT ?, tag FROM tags WHERE recipe_id = ?').run(id, orig.id);
+      copyCover(c, orig, id);
+      history.save(c.db, { recipeId: id, branchId: null, content: head.content, note: `Forked from version ${head.n}`, authorId: c.user!.id });
+      return id;
+    });
     return { id, __status: 201 };
   }],
   ['GET', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.preview(pullIncoming(c))],
@@ -221,16 +234,19 @@ export const recipeRoutes: Route[] = [
     const r = loadRecipe(c, c.params[0]);
     requireEdit(c, r);
     const { categoryId, tags } = c.body;
+    if (tags !== undefined && (!Array.isArray(tags) || tags.length > LIMIT.tags || tags.some((t) => typeof t !== 'string' || !t.trim() || t.trim().length > LIMIT.tag)))
+      throw bad(`tags must be non-empty strings of at most ${LIMIT.tag} characters, ${LIMIT.tags} at most`);
+    tx(c.db, () => {
     if (categoryId !== undefined) {
       if (categoryId !== null && typeof categoryId !== 'number') throw bad('categoryId must be a number or null');
       if (categoryId !== null && !c.db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)) throw new HttpError(404, 'category not found');
       c.db.prepare('UPDATE recipes SET category_id = ? WHERE id = ?').run(categoryId, r.id);
     }
     if (tags !== undefined) {
-      if (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string' || !t.trim())) throw bad('tags must be non-empty strings');
       c.db.prepare('DELETE FROM tags WHERE recipe_id = ?').run(r.id);
       for (const t of tags) c.db.prepare('INSERT OR IGNORE INTO tags (recipe_id, tag) VALUES (?, ?)').run(r.id, t.trim());
     }
+    });
   }],
   ['GET', /^\/api\/recipes\/(\d+)\/export$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
