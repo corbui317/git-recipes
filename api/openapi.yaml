@@ -109,7 +109,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /api/auth/config:
     get:
-      summary: "What the sign-in page offers (password, OIDC, first sign-up)."
+      summary: "What the sign-in page offers (password, OIDC, passkeys, first sign-up)."
       tags: [Cook]
       security: []
       responses:
@@ -939,6 +939,122 @@ paths:
       tags: [Token]
       security: [{ bearer: [] }]
       x-token-scope: [shopping:change]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/passkeys:
+    get:
+      summary: "Your passkeys: id, name, created and last used."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Add a passkey (fresh proof). Body: flow and response from register-options, name, proof. 409 on a 21st."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/passkeys/proof-options:
+    post:
+      summary: "Options for proving it is you with a passkey: send the assertion back as proof { flow, response }."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/passkeys/register-options:
+    post:
+      summary: "Options and flow id for registering a new passkey."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/passkeys/{id1}:
+    parameters:
+      - { name: id1, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: "Rename a passkey."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/passkeys/{id1}/remove:
+    parameters:
+      - { name: id1, in: path, required: true, schema: { type: string } }
+    post:
+      summary: "Remove a passkey (fresh proof in the body as proof). 409 if it is your last way to sign in."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/passkeys/device-code:
+    post:
+      summary: "Make a one-time device code (12 characters, 10 minutes, fresh proof); a newer one replaces it. Shown once."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/passkey/options:
+    post:
+      summary: "Sign in with a passkey: options and flow id."
+      tags: [Cook]
+      security: []
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/passkey/login:
+    post:
+      summary: "Finish passkey sign-in with { flow, response }; sets the session cookie."
+      tags: [Cook]
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/passkey/signup-options:
+    post:
+      summary: "Sign up with a passkey: name and invite (not needed for the first Cook); options and flow id."
+      tags: [Cook]
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/passkey/signup:
+    post:
+      summary: "Finish passkey sign-up with { flow, response, passkeyName }; makes the Cook and sets the session cookie."
+      tags: [Cook]
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/device-code/options:
+    post:
+      summary: "Start redeeming a device code: { code }. Wrong codes count against the sign-in throttle."
+      tags: [Cook]
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/device-code/redeem:
+    post:
+      summary: "Finish with { flow, response, name } to register the passkey. Never opens a session."
+      tags: [Cook]
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object } } } }
       responses:
         '200': { description: OK }
         default: { $ref: '#/components/responses/Error' }

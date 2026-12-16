@@ -91,6 +91,15 @@ CREATE TABLE audit (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE, scopes TEXT NOT NULL, session_version INTEGER NOT NULL,
   created_at TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT, uses INTEGER NOT NULL DEFAULT 0);`,
+  // v3 passkeys: id is the credential id (base64url). One device code per Cook (a newer one replaces it); only its sha256 is stored.
+  `
+CREATE TABLE passkeys (
+  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, public_key BLOB NOT NULL,
+  counter INTEGER NOT NULL, transports TEXT, name TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT);
+CREATE INDEX passkeys_user ON passkeys(user_id);
+CREATE TABLE device_codes (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);
+`,
 ];
 const CI_NAMES = 5; // index of the step that makes names unique ignoring case
 

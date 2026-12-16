@@ -1,4 +1,4 @@
-# Sign-in: HTTPS, passwords and OIDC
+# Sign-in: HTTPS, passwords, passkeys and OIDC
 
 Out of the box everyone signs in with a name and password (the first person to sign up is the Admin, everyone else needs an invite). You can also let people sign in with the sign-in provider you already run: Authentik, Authelia or Pocket ID. Everything here is optional.
 
@@ -18,6 +18,7 @@ Set `PUBLIC_URL` to that address, for example `https://worth-server.tail1234.ts.
 | Variable | Meaning |
 | --- | --- |
 | `PUBLIC_URL` | The address people use, no trailing slash. Needed for OIDC. |
+| `RP_ID`, `ORIGIN` | Passkeys only. Default to the host name and origin of `PUBLIC_URL`; set them only to override. Passkeys need an https `PUBLIC_URL`. |
 | `OIDC_ISSUER` | The provider's issuer URL (the page `/.well-known/openid-configuration` lives under it). |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | From the provider. The secret lives only here, never in the database or the UI. |
 | `OIDC_LABEL` | Text for the button: "Sign in with *label*". Default `your provider`. |
@@ -27,6 +28,10 @@ Set `PUBLIC_URL` to that address, for example `https://worth-server.tail1234.ts.
 | `OIDC_MATCH_CLAIM` | `sub` (default) or `email`. With `email`, a sign-in is accepted only when the provider says the email is verified, and the verified email is what identifies the Cook. A Cook's own saved email is never used to link accounts, because Cooks type it in unverified. |
 
 OIDC turns on only when `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` are all set and at least one group is named. If you set some of the issuer, client ID and secret but not the rest, the app stops at start with a message saying what is missing (so a typo can't silently leave password-only sign-in); other `OIDC_*` variables alone are ignored. On the Ubuntu server, pass them to the installer (`sudo -E ./install.sh`) or put them in `/opt/git-recipes/.env`, then `docker compose up -d`.
+
+## Passkeys
+
+With an https `PUBLIC_URL`, the sign-in page offers **Sign in with a passkey** and invite sign-up can use a passkey instead of a password. Cooks manage passkeys on Settings; the server steps are in `deploy/README.md`. A Cook can't remove their last way in (a passkey, a usable password, or a linked provider account).
 
 ## How it behaves
 

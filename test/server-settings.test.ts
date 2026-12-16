@@ -37,7 +37,7 @@ test('the last Admin cannot be removed; a removed Cook can be restored and sign 
 test('with password sign-in off a Cook is refused and an Admin still gets in; config needs no sign-in', async () => {
   const { t, admin } = await adminClient();
   await cookClient(t, admin, 'bob');
-  assert.deepEqual((await t.client().get('/api/auth/config')).body, { password: true, oidc: null, firstSignup: false });
+  assert.deepEqual((await t.client().get('/api/auth/config')).body, { password: true, oidc: null, firstSignup: false, passkeys: false });
   assert.equal((await admin.patch('/api/settings/server', { passwordLogin: false })).status, 200);
   assert.equal((await t.client().get('/api/auth/config')).body.password, false);
   assert.equal((await t.client().post('/api/login', { name: 'bob', password: 'pw-good-pass1' })).status, 403);

@@ -32,6 +32,16 @@ To retry a skipped version, delete its line from `.deploy/skipped`. Check the ti
 - New optional settings (saved by `install.sh` in `.env`): `TRUST_PROXY=1` behind a reverse proxy or Tailscale Serve, so the sign-in throttle sees real addresses (it reads the last `X-Forwarded-For` entry, and only from a proxy on the same machine; leave it off when the app is reached directly), `SESSION_DAYS` (default 90), `AUDIT_LOG=0` to turn the activity log off, `AUDIT_DAYS` (default 90).
 - Settings › Server now shows the activity log; every Cook has **Sign out everywhere** on Settings.
 
+## Passkeys (HTTPS with Tailscale Serve)
+
+Passkeys (Face ID, Touch ID, fingerprint) only work on an https address, so the plain `http://<server-ip>` address can't use them. Passwords and OIDC work on either.
+
+1. On the server, run `sudo tailscale serve --bg 3001` (the port the app listens on; see `docker-compose.yml`) and `tailscale serve status` to read the address, such as `https://worth-server.tail1234.ts.net`.
+2. Put that address in `/opt/git-recipes/.env` as `PUBLIC_URL=https://worth-server.tail1234.ts.net` (also set `TRUST_PROXY=1` so the sign-in throttle sees real addresses), then `docker compose up -d` in `/opt/git-recipes`.
+3. From then on open the app at that https address. The session cookie is Secure, so it will not stick on the plain http one, and everyone signs in again once. A passkey belongs to that exact host name: change the address later and old passkeys stop working (`RP_ID` and `ORIGIN` can override what the app derives from `PUBLIC_URL`).
+4. Each Cook adds passkeys in Settings › Passkeys (up to 20), proving it is them with a passkey or their current password. Cooks who only use a provider (OIDC) have neither yet: an Admin makes them a reset link in Settings › Server so they can set a password, then they can add a passkey.
+5. A new phone: make a device code in Settings on a signed-in device (12 characters, good for 10 minutes and one passkey), then enter it under "Use a device code" on the new phone's sign-in page. It adds a passkey and never signs anyone in by itself.
+
 ## Account recovery
 
 Shell access to the server proves you own it. Run these on the server; the tool never takes a password.
