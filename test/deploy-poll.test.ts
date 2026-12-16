@@ -11,7 +11,7 @@ echo "$*" >> "$CALLS"
 case "$1 $2" in
   "buildx imagetools") echo sha256:new ;;
   "inspect -f") echo "$HEALTH" ;;
-  "compose up") [ "$3 $4" = "-d " ] && echo bad > data/db ;;
+  "compose up") [ "$3 $4" = "-d --remove-orphans" ] && echo bad > data/db ;;
 esac
 exit 0`;
 
@@ -38,7 +38,7 @@ test('a healthy image is deployed after a backup taken with the app stopped', ()
   assert.equal(read('.deploy/deployed').trim(), 'sha256:new sha256:new');
   assert.equal(backups.length, 1);
   assert.equal(read(`backups/${backups[0]}/db`), 'good');
-  assert.ok(calls.indexOf('compose stop') < calls.indexOf('compose up -d'));
+  assert.ok(calls.indexOf('compose stop') < calls.indexOf('compose up -d --remove-orphans'));
 });
 
 test('an unhealthy image is rolled back with its data and skipped', () => {
