@@ -1,8 +1,14 @@
 import { isIP, BlockList } from 'node:net';
+import http from 'node:http';
+import https from 'node:https';
+import { lookup as dnsLookupCb } from 'node:dns';
+import { Readable } from 'node:stream';
 import { HttpError, type Ctx, type Route } from './app.ts';
 
 export type Net = {
   fetch: typeof fetch;
+  importFetch: typeof fetch; // the importer's own fetch: checks every address at the socket
+
   lookup: (host: string, o: { all: true }) => Promise<{ address: string }[]>;
 };
 
@@ -71,10 +77,30 @@ export function recipeFromHtml(html: string) {
 
 // BlockList also matches IPv4-mapped IPv6 (::ffff:7f00:1) against the IPv4 ranges.
 const blocked = new BlockList();
-for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3]] as const)
+for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3],
+  ['198.18.0.0', 15], ['192.0.0.0', 24], ['192.0.2.0', 24]] as const)
   blocked.addSubnet(net, bits, 'ipv4');
-for (const [net, bits] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['::ffff:0:0:0', 96]] as const) blocked.addSubnet(net, bits, 'ipv6');
-const privateAddr = (a: string) => !isIP(a) || blocked.check(a, isIP(a) === 6 ? 'ipv6' : 'ipv4');
+for (const [net, bits] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['::ffff:0:0:0', 96], ['64:ff9b::', 96], ['2002::', 16]] as const) blocked.addSubnet(net, bits, 'ipv6');
+export const privateAddr = (a: string) => !isIP(a) || blocked.check(a, isIP(a) === 6 ? 'ipv6' : 'ipv4');
+
+// The lookup hook of node:http(s): the address the socket will connect to is the one checked, so DNS rebinding can't slip past.
+export const guardedLookup = (resolve: typeof dnsLookupCb = dnsLookupCb) => (host: string, opts: any, cb: any) =>
+  resolve(host, { ...opts, all: true }, (err, addrs: any) => {
+    if (err) return cb(err);
+    if (!addrs.length || addrs.some((a: any) => privateAddr(a.address))) return cb(new Error('that address is not allowed'));
+    return opts.all ? cb(null, addrs) : cb(null, addrs[0].address, addrs[0].family);
+  });
+
+// A fetch for the importer only (OIDC discovery may legitimately talk to a LAN address). Never follows redirects: safeFetch does, re-checking each.
+export const guardedFetch = ((input: any, init: any = {}) => new Promise((ok, no) => {
+  const url = new URL(String(input));
+  const req = (url.protocol === 'https:' ? https : http).request(url, { headers: init.headers, lookup: guardedLookup() as any, signal: init.signal }, (res) => {
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(res.headers)) if (v != null) headers.set(k, [v].flat().join(', '));
+    ok(new Response([204, 205, 304].includes(res.statusCode!) ? null : (Readable.toWeb(res) as any), { status: res.statusCode, headers }));
+  });
+  req.on('error', no).end();
+})) as typeof fetch;
 
 const cap = 2_000_000;
 // Fetches a page or photo for the Cook. Refuses private addresses (checked again on every redirect), and limits time and size.
@@ -84,10 +110,10 @@ export async function safeFetch(net: Net, raw: string, max = cap): Promise<{ bod
   for (let hop = 0; hop < 4; hop++) {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new HttpError(400, 'only http and https addresses work');
     const host = url.hostname.replace(/^\[|\]$/g, '');
-    // shortcut: fetch looks the host up again, so DNS rebinding can slip past this check; pin the checked address in the request if the app is ever exposed beyond a household.
+    // The real importFetch checks again at the socket (guardedLookup); this early check also covers a fake fetch and IP literals.
     const addrs = isIP(host) ? [{ address: host }] : await net.lookup(host, { all: true }).catch(() => []);
     if (!addrs.length || addrs.some((a) => privateAddr(a.address))) throw new HttpError(400, 'that address is not allowed');
-    const res = await net.fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'git-recipes' } })
+    const res = await net.importFetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'git-recipes' } })
       .catch(() => { throw new HttpError(502, "couldn't reach that page"); });
     const loc = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && loc) { url = new URL(loc, url); continue; }

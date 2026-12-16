@@ -12,7 +12,7 @@ export class Client {
     this.app = app;
   }
   async req(method: string, path: string, body?: unknown) {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' };
     if (this.cookie) headers.cookie = this.cookie;
     if (body !== undefined) headers['content-type'] = 'application/json';
     const res = await this.app.fetch(
@@ -28,7 +28,7 @@ export class Client {
     return { status: res.status, body: json, headers: res.headers };
   }
   async putImage(path: string, bytes: Uint8Array, type = 'image/jpeg') {
-    const res = await this.app.fetch(new Request('http://test' + path, { method: 'PUT', headers: { cookie: this.cookie, 'content-type': type }, body: bytes }));
+    const res = await this.app.fetch(new Request('http://test' + path, { method: 'PUT', headers: { cookie: this.cookie, 'content-type': type, 'sec-fetch-site': 'same-origin' }, body: bytes }));
     return { status: res.status };
   }
   get = (p: string) => this.req('GET', p);
@@ -48,7 +48,7 @@ export function setup(net: Parameters<typeof createApp>[1] = {}, env: Record<str
 // Signs up the first person (the Admin) and returns their client.
 export async function adminClient(t: ReturnType<typeof setup> = setup()) {
   const admin = t.client();
-  await admin.post('/api/signup', { name: 'admin', password: 'pw' });
+  await admin.post('/api/signup', { name: 'admin', password: 'pw-good-pass1' });
   return { t, admin };
 }
 
@@ -69,7 +69,7 @@ export const pancakes = () => ({
 export async function cookClient(t: any, admin: any, name: string) {
   const { body } = await admin.post('/api/invites');
   const c = t.client();
-  const r = await c.post('/api/signup', { name, password: 'pw', invite: body.token });
+  const r = await c.post('/api/signup', { name, password: 'pw-good-pass1', invite: body.token });
   c.id = r.body.id;
   return c;
 }

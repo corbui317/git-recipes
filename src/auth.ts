@@ -1,20 +1,21 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { HttpError, type Ctx, type Route } from './app.ts';
+import { createHash, randomBytes } from 'node:crypto';
+import { HttpError, LIMIT, text } from './http.ts';
+import type { Ctx, Route } from './app.ts';
+import { tx } from './db.ts';
+import { hash, check, checkDummy, checkPolicy } from './password.ts';
+import { sign, cookieName } from './session.ts';
+import { maskEmail } from './audit.ts';
 
-const hash = (pw: string) => {
-  const salt = randomBytes(16).toString('hex');
-  return salt + ':' + scryptSync(pw, salt, 32).toString('hex');
-};
-const check = (pw: string, stored: string) => {
-  const [salt, h] = stored.split(':');
-  return timingSafeEqual(scryptSync(pw, salt, 32), Buffer.from(h, 'hex'));
-};
-
-export function startSession({ db, setCookie }: Ctx, userId: number) {
-  const token = randomBytes(24).toString('hex');
-  db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
-  setCookie(`sid=${token}; Path=/; HttpOnly; SameSite=Lax`);
+export function startSession({ db, setCookie, session }: Ctx, userId: number) {
+  const { session_version } = db.prepare('SELECT session_version FROM users WHERE id = ?').get(userId) as any;
+  const exp = Date.now() + session.days * 86_400_000;
+  setCookie(`${cookieName(session.secure)}=${sign(session.secret, userId, exp, session_version)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${session.days * 86_400}`);
 }
+// Ends every session of a Cook (sign out everywhere, a new password, removal).
+export const endSessions = (db: Ctx['db'], userId: number) => { db.prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?').run(userId); };
+const clearCookies = (c: Ctx) => ['__Host-sid', 'sid'].forEach((n) => c.setCookie(`${n}=; Path=/; Max-Age=0`));
+const taken = (e: any) => { if (/UNIQUE/.test(e?.message)) throw new HttpError(409, 'name taken'); throw e; };
+const INVITE_MS = 7 * 86_400_000;
 
 const sha = (t: string) => createHash('sha256').update(t).digest('hex');
 const RESET_MS = 60 * 60 * 1000;
@@ -29,9 +30,11 @@ export function makeResetLink(db: Ctx['db'], userId: number) {
   return token;
 }
 
-const resetTarget = (db: Ctx['db'], token: string) => {
-  const u = db.prepare('SELECT u.id, u.name, u.role FROM reset_tokens r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > ? AND u.removed = 0').get(sha(token), Date.now()) as any;
-  if (!u) throw new HttpError(404, 'this reset link is invalid or has expired');
+// A wrong link counts against the sender's address like a wrong password does.
+const resetTarget = (c: Ctx, token: string) => {
+  c.throttle.gate(c.ip);
+  const u = c.db.prepare('SELECT u.id, u.name, u.role FROM reset_tokens r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > ? AND u.removed = 0').get(sha(token), Date.now()) as any;
+  if (!u) { c.throttle.fail(c.ip); c.audit('auth.reset.fail'); throw new HttpError(404, 'this reset link is invalid or has expired'); }
   return u as { id: number; name: string; role: string };
 };
 
@@ -50,34 +53,68 @@ export const requireAdmin = (c: Ctx) => {
 };
 
 export const authRoutes: Route[] = [
-  ['POST', /^\/api\/signup$/, (c) => {
+  ['POST', /^\/api\/signup$/, async (c) => {
     const { name, password, invite } = c.body;
-    if (!name || !password) throw new HttpError(400, 'name and password required');
-    const first = (c.db.prepare('SELECT COUNT(*) n FROM users').get() as any).n === 0;
-    if (!first) {
-      const inv = invite && c.db.prepare('SELECT * FROM invites WHERE token = ? AND used_by IS NULL').get(invite);
-      if (!inv) throw new HttpError(403, 'signup is closed: an invite is required');
+    if (typeof name !== 'string' || typeof password !== 'string' || !name || !password) throw new HttpError(400, 'name and password required');
+    c.throttle.gate(c.ip);
+    const first = () => (c.db.prepare('SELECT COUNT(*) n FROM users').get() as any).n === 0;
+    const inviteOk = () => typeof invite === 'string' && c.db.prepare('SELECT 1 FROM invites WHERE token_hash = ? AND used_by IS NULL AND expires_at > ?').get(sha(invite), Date.now());
+    if (!first() && !inviteOk()) {
+      c.throttle.fail(c.ip);
+      c.audit('auth.invite.fail');
+      throw new HttpError(403, 'signup is closed: an invite is required');
     }
-    if (c.db.prepare('SELECT 1 FROM users WHERE name = ?').get(name)) throw new HttpError(409, 'name taken');
-    const role = first ? 'admin' : 'cook';
-    const id = Number(c.db.prepare('INSERT INTO users (name, password, role) VALUES (?, ?, ?)').run(name, hash(password), role).lastInsertRowid);
-    if (!first) c.db.prepare('UPDATE invites SET used_by = ? WHERE token = ?').run(id, invite);
-    startSession(c, id);
-    return { id, name, role, __status: 201 };
+    const n = text(name, LIMIT.name, 'name');
+    if (c.db.prepare('SELECT 1 FROM users WHERE lower(name) = lower(?)').get(n)) throw new HttpError(409, 'name taken');
+    const pw = await hash(checkPolicy(password));
+    let id: number, role: string;
+    try {
+      ({ id, role } = tx(c.db, () => {
+        const isFirst = first(); // checked again: another sign-up may have run while the password was hashing
+        if (!isFirst && !c.db.prepare('UPDATE invites SET used_by = 0 WHERE token_hash = ? AND used_by IS NULL AND expires_at > ?').run(sha(String(invite)), Date.now()).changes)
+          throw new HttpError(403, 'signup is closed: an invite is required');
+        const role = isFirst ? 'admin' : 'cook';
+        const id = Number(c.db.prepare('INSERT INTO users (name, password, role) VALUES (?, ?, ?)').run(n, pw, role).lastInsertRowid);
+        if (!isFirst) c.db.prepare('UPDATE invites SET used_by = ? WHERE token_hash = ?').run(id, sha(String(invite)));
+        return { id, role };
+      }));
+    } catch (e) { taken(e); }
+    startSession(c, id!);
+    c.audit('auth.signup', { actor: id!, detail: { role: role! } });
+    return { id: id!, name: n, role: role!, __status: 201 };
   }, true],
-  ['POST', /^\/api\/login$/, (c) => {
-    const u = c.db.prepare('SELECT * FROM users WHERE name = ? AND removed = 0').get(c.body.name) as any;
-    if (!u || !u.password || !c.body.password || !check(c.body.password, u.password)) throw new HttpError(401, 'wrong name or password');
+  ['POST', /^\/api\/login$/, async (c) => {
+    const { name, password } = c.body;
+    if (typeof name !== 'string' || typeof password !== 'string') throw new HttpError(400, 'name and password required');
+    const folded = name.trim().toLowerCase();
+    const u = c.db.prepare('SELECT * FROM users WHERE lower(name) = ? AND removed = 0').get(folded) as any;
+    // An unknown name is throttled under the name as typed, so locking never shows which names exist.
+    const acct = u ? `u:${u.id}` : `n:${folded.slice(0, 80)}`;
+    try { c.throttle.gate(c.ip, acct); } catch (e) { c.audit('auth.login.locked', { target: u?.id, detail: { name: folded.slice(0, LIMIT.name) } }); throw e; }
+    // A name with no password still costs a hash, so timing never tells which names exist.
+    const r = u?.password ? await check(password.slice(0, 256), u.password) : (await checkDummy(password.slice(0, 256)), { ok: false, rehash: false });
+    if (!r.ok) {
+      c.throttle.fail(c.ip, acct);
+      c.audit('auth.login.fail', { target: u?.id, detail: { name: folded.slice(0, LIMIT.name) } });
+      throw new HttpError(401, 'wrong name or password');
+    }
     // checked after the password so a wrong guess never tells which names exist
     if (!passwordLoginOn(c) && u.role !== 'admin') throw new HttpError(403, 'password sign-in is turned off on this server');
+    c.throttle.ok(acct);
+    if (r.rehash) c.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(await hash(password), u.id);
     startSession(c, u.id);
+    c.audit('auth.login.ok', { actor: u.id });
     return { id: u.id, name: u.name, role: u.role };
   }, true],
   ['POST', /^\/api\/logout$/, (c) => {
-    const token = /(?:^|; )sid=([^;]*)/.exec(c.req.headers.get('cookie') ?? '')?.[1];
-    if (token) c.db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
-    c.setCookie('sid=; Path=/; Max-Age=0');
+    clearCookies(c);
+    if (c.user) c.audit('auth.logout');
   }, true],
+  ['POST', /^\/api\/logout-all$/, (c) => {
+    endSessions(c.db, c.user!.id);
+    clearCookies(c);
+    c.audit('auth.logout_all');
+  }],
   ['GET', /^\/api\/me$/, (c) => me(c)],
   ['PATCH', /^\/api\/me$/, (c) => {
     const { name, email, theme } = c.body, id = c.user!.id;
@@ -86,9 +123,8 @@ export const authRoutes: Route[] = [
       c.db.prepare('UPDATE users SET theme = ? WHERE id = ?').run(theme, id);
     }
     if (name !== undefined) {
-      const n = typeof name === 'string' ? name.trim() : '';
-      if (!n) throw new HttpError(400, 'name required');
-      if (c.db.prepare('SELECT 1 FROM users WHERE name = ? AND id != ?').get(n, id)) throw new HttpError(409, 'name taken');
+      const n = text(name, LIMIT.name, 'name');
+      if (c.db.prepare('SELECT 1 FROM users WHERE lower(name) = lower(?) AND id != ?').get(n, id)) throw new HttpError(409, 'name taken');
       c.db.prepare('UPDATE users SET name = ? WHERE id = ?').run(n, id);
     }
     if (email !== undefined) {
@@ -96,21 +132,33 @@ export const authRoutes: Route[] = [
       if (e && !/^[^@\s]+@[^@\s]+$/.test(e)) throw new HttpError(400, 'that is not an email address');
       if (e && c.db.prepare('SELECT 1 FROM users WHERE email = ? AND id != ?').get(e, id)) throw new HttpError(409, 'email taken');
       c.db.prepare('UPDATE users SET email = ? WHERE id = ?').run(e || null, id);
+      c.audit('auth.email.change', { detail: { email: e ? maskEmail(e) : null } });
     }
     return me(c);
   }],
-  ['POST', /^\/api\/me\/password$/, (c) => {
+  ['POST', /^\/api\/me\/password$/, async (c) => {
     const { current, next } = c.body;
-    const u = c.db.prepare('SELECT password FROM users WHERE id = ?').get(c.user!.id) as any;
+    const id = c.user!.id, acct = `u:${id}`;
+    const u = c.db.prepare('SELECT password FROM users WHERE id = ?').get(id) as any;
     if (!u.password) throw new HttpError(400, 'this account signs in with the provider and has no password');
-    if (typeof next !== 'string' || !next) throw new HttpError(400, 'new password required');
-    if (typeof current !== 'string' || !check(current, u.password)) throw new HttpError(403, 'current password is wrong');
-    c.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash(next), c.user!.id);
+    c.throttle.gate(c.ip, acct);
+    checkPolicy(next);
+    if (typeof current !== 'string' || !(await check(current.slice(0, 256), u.password)).ok) {
+      c.throttle.fail(c.ip, acct);
+      c.audit('auth.password.fail');
+      throw new HttpError(403, 'current password is wrong');
+    }
+    c.throttle.ok(acct);
+    c.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(await hash(next), id);
+    endSessions(c.db, id); // every other session ends; this one gets a fresh cookie
+    startSession(c, id);
+    c.audit('auth.password.change');
   }],
   ['POST', /^\/api\/invites$/, (c) => {
     requireAdmin(c);
     const token = randomBytes(12).toString('hex');
-    c.db.prepare('INSERT INTO invites (token) VALUES (?)').run(token);
+    c.db.prepare('INSERT INTO invites (token_hash, expires_at) VALUES (?, ?)').run(sha(token), Date.now() + INVITE_MS);
+    c.audit('admin.invite.create');
     return { token, link: `/#invite=${token}`, __status: 201 };
   }],
   ['POST', /^\/api\/users\/(\d+)\/reset$/, (c) => {
@@ -118,20 +166,19 @@ export const authRoutes: Route[] = [
     const id = Number(c.params[0]);
     if (id === c.user!.id) throw new HttpError(400, 'use Change password');
     const token = makeResetLink(c.db, id);
+    c.audit('admin.reset.create', { target: id });
     return { token, link: `/#reset=${token}`, __status: 201 };
   }],
-  ['GET', /^\/api\/reset\/([0-9a-f]+)$/, (c) => ({ name: resetTarget(c.db, c.params[0]).name }), true],
-  ['POST', /^\/api\/reset\/([0-9a-f]+)$/, (c) => {
-    const { password } = c.body;
-    if (typeof password !== 'string' || !password) throw new HttpError(400, 'password required');
-    const u = resetTarget(c.db, c.params[0]);
-    c.db.exec('BEGIN');
-    try {
-      c.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash(password), u.id);
+  ['GET', /^\/api\/reset\/([0-9a-f]+)$/, (c) => ({ name: resetTarget(c, c.params[0]).name }), true],
+  ['POST', /^\/api\/reset\/([0-9a-f]+)$/, async (c) => {
+    const u = resetTarget(c, c.params[0]);
+    const pw = await hash(checkPolicy(c.body.password));
+    tx(c.db, () => {
+      c.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(pw, u.id);
       c.db.prepare('DELETE FROM reset_tokens WHERE user_id = ?').run(u.id);
-      c.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
-      c.db.exec('COMMIT');
-    } catch (e) { c.db.exec('ROLLBACK'); throw e; }
+      endSessions(c.db, u.id);
+    });
+    c.audit('auth.reset.ok', { actor: u.id });
     if (u.role !== 'admin' && !passwordLoginOn(c)) return { signedIn: false };
     startSession(c, u.id);
     return { signedIn: true, id: u.id, name: u.name, role: u.role };
@@ -145,6 +192,7 @@ export const authRoutes: Route[] = [
   ['PATCH', /^\/api\/settings\/server$/, (c) => {
     requireAdmin(c);
     if (typeof c.body.passwordLogin !== 'boolean') throw new HttpError(400, 'passwordLogin must be true or false');
+    c.audit('admin.settings', { detail: { passwordLogin: c.body.passwordLogin } });
     c.db.prepare("INSERT INTO settings (key, value) VALUES ('password_login', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(c.body.passwordLogin ? 'on' : 'off');
     return { passwordLogin: c.body.passwordLogin };
   }],
@@ -160,6 +208,7 @@ export const authRoutes: Route[] = [
     if (c.db.prepare('SELECT 1 FROM oidc_identities WHERE user_id = ?').get(id)) throw new HttpError(409, 'this role is set by the sign-in provider');
     if (u.role === 'admin' && role === 'cook' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
     c.db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, id);
+    c.audit('admin.role', { target: id, detail: { role } });
   }],
   ['DELETE', /^\/api\/users\/(\d+)$/, (c) => {
     requireAdmin(c);
@@ -167,34 +216,37 @@ export const authRoutes: Route[] = [
     if (id === c.user!.id) throw new HttpError(400, 'cannot remove yourself');
     const u = c.db.prepare('SELECT role, removed FROM users WHERE id = ?').get(id) as any;
     if (u && !u.removed && u.role === 'admin' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
-    c.db.prepare('UPDATE users SET removed = 1 WHERE id = ?').run(id);
-    c.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+    c.db.prepare('UPDATE users SET removed = 1, session_version = session_version + 1 WHERE id = ?').run(id);
     c.db.prepare('DELETE FROM reset_tokens WHERE user_id = ?').run(id); // a restore must not revive an old link
+    c.audit('admin.remove', { target: id });
   }],
   ['POST', /^\/api\/users\/(\d+)\/restore$/, (c) => {
     requireAdmin(c);
     if (!c.db.prepare('UPDATE users SET removed = 0 WHERE id = ?').run(Number(c.params[0])).changes) throw new HttpError(404, 'cook not found');
+    c.audit('admin.restore', { target: Number(c.params[0]) });
   }],
   ['GET', /^\/api\/categories$/, (c) => c.db.prepare('SELECT id, name FROM categories ORDER BY id').all()],
   ['POST', /^\/api\/categories$/, (c) => {
     requireAdmin(c);
     const id = Number(upsertCategory(c, null));
+    c.audit('admin.category.create', { detail: { id } });
     return { id, __status: 201 };
   }],
   ['PATCH', /^\/api\/categories\/(\d+)$/, (c) => {
     requireAdmin(c);
     upsertCategory(c, Number(c.params[0]));
+    c.audit('admin.category.rename', { detail: { id: Number(c.params[0]) } });
   }],
   ['DELETE', /^\/api\/categories\/(\d+)$/, (c) => {
     requireAdmin(c);
     c.db.prepare('UPDATE recipes SET category_id = NULL WHERE category_id = ?').run(Number(c.params[0]));
     c.db.prepare('DELETE FROM categories WHERE id = ?').run(Number(c.params[0]));
+    c.audit('admin.category.delete', { detail: { id: Number(c.params[0]) } });
   }],
 ];
 
 function upsertCategory(c: Ctx, id: number | null) {
-  const name = typeof c.body.name === 'string' ? c.body.name.trim() : '';
-  if (!name) throw new HttpError(400, 'name required');
+  const name = text(c.body.name, LIMIT.category, 'name');
   if (c.db.prepare('SELECT 1 FROM categories WHERE name = ?').get(name)) throw new HttpError(409, 'category exists');
   if (id === null) return c.db.prepare('INSERT INTO categories (name) VALUES (?)').run(name).lastInsertRowid;
   if (!c.db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(name, id).changes) throw new HttpError(404, 'category not found');

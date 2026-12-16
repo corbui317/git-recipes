@@ -1,7 +1,8 @@
 // Shopping list: an addition remembers what it put on each line, so removing a Recipe takes exactly that back.
 // This module owns shop_adds, shop_lines and shop_contribs.
 import type { DatabaseSync } from 'node:sqlite';
-import { HttpError, bad, noteOf } from './http.ts';
+import { HttpError, LIMIT, bad, noteOf } from './http.ts';
+import { tx } from './db.ts';
 import type { Ctx, Route } from './app.ts';
 import * as history from './history.ts';
 import { loadRecipe } from './recipes.ts';
@@ -27,6 +28,7 @@ export function addRecipe(db: DatabaseSync, userId: number, recipeId: number, se
   if (typeof servings !== 'number' || !(servings > 0)) throw bad('servings must be a positive number');
   if (branchRaw === '') throw new HttpError(404, 'branch not found'); // history.line reads '' as the Main line
   const v = history.head(db, recipeId, history.line(db, recipeId, branchRaw));
+  return tx(db, () => {
   const addId = Number(db.prepare('INSERT INTO shop_adds (user_id, recipe_id, version_id, servings) VALUES (?,?,?,?)').run(userId, recipeId, v.id, servings).lastInsertRowid);
   for (const i of v.content.ingredients) {
     const key = lineKey(i);
@@ -36,6 +38,7 @@ export function addRecipe(db: DatabaseSync, userId: number, recipeId: number, se
     db.prepare('INSERT INTO shop_contribs (add_id, line_id, qty) VALUES (?,?,?)').run(addId, line.id, i.qty == null ? 0 : i.qty * servings / v.content.servings);
   }
   return addId;
+  });
 }
 
 export function removeRecipe(db: DatabaseSync, userId: number, addId: number) {
@@ -66,7 +69,7 @@ export const shoppingRoutes: Route[] = [
     return { id: addRecipe(c.db, c.user!.id, r.id, c.body.servings, c.body.branchId), __status: 201 };
   }],
   ['DELETE', /^\/api\/shopping\/recipes\/(\d+)$/, (c) => removeRecipe(c.db, c.user!.id, Number(c.params[0]))],
-  ['POST', /^\/api\/shopping\/items$/, (c) => ({ id: addItem(c.db, c.user!.id, noteOf(c.body.text)), __status: 201 })],
+  ['POST', /^\/api\/shopping\/items$/, (c) => ({ id: addItem(c.db, c.user!.id, noteOf(c.body.text, LIMIT.shopping)), __status: 201 })],
   ['PATCH', /^\/api\/shopping\/lines\/(\d+)$/, (c) => tick(c.db, c.user!.id, Number(c.params[0]), c.body.ticked)],
   ['DELETE', /^\/api\/shopping\/ticked$/, (c) => clearTicked(c.db, c.user!.id)],
 ];

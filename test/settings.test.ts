@@ -15,7 +15,7 @@ test('me shows theme, email, role and password; theme follows the Cook to anothe
   assert.equal((await admin.patch('/api/me', { theme: 'dark' })).body.theme, 'dark');
   assert.equal((await admin.patch('/api/me', { theme: 'blue' })).status, 400);
   const other = t.client();
-  await other.post('/api/login', { name: 'admin', password: 'pw' });
+  await other.post('/api/login', { name: 'admin', password: 'pw-good-pass1' });
   assert.equal((await other.get('/api/me')).body.theme, 'dark');
 });
 
@@ -32,11 +32,11 @@ test('name and email are unique, email can be cleared', async () => {
 
 test('password change needs the current password', async () => {
   const { t, admin } = await adminClient();
-  assert.equal((await admin.post('/api/me/password', { current: 'nope', next: 'new' })).status, 403);
-  assert.equal((await admin.post('/api/me/password', { current: 'pw', next: 'new' })).status, 200);
+  assert.equal((await admin.post('/api/me/password', { current: 'nope', next: 'new-password-1' })).status, 403);
+  assert.equal((await admin.post('/api/me/password', { current: 'pw-good-pass1', next: 'new-password-1' })).status, 200);
   const c = t.client();
-  assert.equal((await c.post('/api/login', { name: 'admin', password: 'pw' })).status, 401);
-  assert.equal((await c.post('/api/login', { name: 'admin', password: 'new' })).status, 200);
+  assert.equal((await c.post('/api/login', { name: 'admin', password: 'pw-good-pass1' })).status, 401);
+  assert.equal((await c.post('/api/login', { name: 'admin', password: 'new-password-1' })).status, 200);
 });
 
 test('a database at the previous step upgrades in place and keeps its Cooks', () => {

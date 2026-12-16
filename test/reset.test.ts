@@ -16,12 +16,12 @@ test('a link works once and signs in, other sessions die', async () => {
   const token = tok(await admin.post(`/api/users/${bob.id}/reset`));
   assert.equal((await t.client().get(`/api/reset/${token}`)).body.name, 'bob');
   const fresh = t.client();
-  const r = await fresh.post(`/api/reset/${token}`, { password: 'new' });
+  const r = await fresh.post(`/api/reset/${token}`, { password: 'new-password-1' });
   assert.equal(r.body.signedIn, true);
   assert.equal((await fresh.get('/api/me')).status, 200);
   assert.equal((await bob.get('/api/me')).status, 401);
-  assert.equal((await t.client().post('/api/login', { name: 'bob', password: 'new' })).status, 200);
-  assert.equal((await t.client().post(`/api/reset/${token}`, { password: 'x' })).status, 404);
+  assert.equal((await t.client().post('/api/login', { name: 'bob', password: 'new-password-1' })).status, 200);
+  assert.equal((await t.client().post(`/api/reset/${token}`, { password: 'x-password-12' })).status, 404);
 });
 
 test('expired link, empty password and a new link cancelling the old one', async () => {
@@ -31,7 +31,7 @@ test('expired link, empty password and a new link cancelling the old one', async
   assert.equal((await t.client().get(`/api/reset/${a}`)).status, 404);
   assert.equal((await t.client().post(`/api/reset/${b}`, { password: '' })).status, 400);
   t.app.db.prepare('UPDATE reset_tokens SET expires_at = ?').run(Date.now() - 1);
-  assert.equal((await t.client().post(`/api/reset/${b}`, { password: 'x' })).status, 404);
+  assert.equal((await t.client().post(`/api/reset/${b}`, { password: 'x-password-12' })).status, 404);
 });
 
 test('only the hash is stored', async () => {
@@ -56,19 +56,19 @@ test('removed Cook refused, unknown 404, own id 400, Cooks 403', async () => {
 test('password sign-in off: Cook not signed in, Admin is; OIDC-only Cook gets a password', async () => {
   const { t, admin, bob } = await fixture();
   await admin.patch('/api/settings/server', { passwordLogin: false });
-  const r = await t.client().post(`/api/reset/${tok(await admin.post(`/api/users/${bob.id}/reset`))}`, { password: 'new' });
+  const r = await t.client().post(`/api/reset/${tok(await admin.post(`/api/users/${bob.id}/reset`))}`, { password: 'new-password-1' });
   assert.deepEqual(r.body, { signedIn: false });
   // a second Admin can reset the first
   await admin.patch(`/api/users/${bob.id}`, { role: 'admin' });
-  await bob.post('/api/login', { name: 'bob', password: 'new' }); // the reset ended bob's old session
+  await bob.post('/api/login', { name: 'bob', password: 'new-password-1' }); // the reset ended bob's old session
   const adminId = (await admin.get('/api/me')).body.id;
   const c = t.client();
-  const r2 = await c.post(`/api/reset/${tok(await bob.post(`/api/users/${adminId}/reset`))}`, { password: 'n2' });
+  const r2 = await c.post(`/api/reset/${tok(await bob.post(`/api/users/${adminId}/reset`))}`, { password: 'n2-password-12' });
   assert.equal(r2.body.signedIn, true);
   // OIDC-only: no password, keeps identity
   const id = Number(t.app.db.prepare("INSERT INTO users (name, role) VALUES ('oi', 'cook')").run().lastInsertRowid);
   t.app.db.prepare("INSERT INTO oidc_identities VALUES (?, 'i', 's', 'm', NULL, NULL, '[]', 'now')").run(id);
-  await t.client().post(`/api/reset/${tok(await bob.post(`/api/users/${id}/reset`))}`, { password: 'pw' });
+  await t.client().post(`/api/reset/${tok(await bob.post(`/api/users/${id}/reset`))}`, { password: 'pw-good-pass1' });
   assert.ok((t.app.db.prepare('SELECT password FROM users WHERE id = ?').get(id) as any).password);
   assert.ok(t.app.db.prepare('SELECT 1 FROM oidc_identities WHERE user_id = ?').get(id));
 });

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { createApp } from './app.ts';
 
+process.umask(0o077); // everything under data/ is owner-only
 const app = createApp(process.env.DB_PATH ?? './data/git-recipes.db');
 const port = Number(process.env.PORT ?? 3000);
 
@@ -24,7 +25,7 @@ createServer(async (req, res) => {
       headers: req.headers as Record<string, string>,
       body: hasBody ? Buffer.concat(chunks) : undefined,
     });
-    return app.fetch(r);
+    return app.fetch(r, req.socket.remoteAddress);
   })().catch((e) => {
     console.error(e);
     return json(500, 'server error');

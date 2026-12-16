@@ -49,3 +49,14 @@ test('an unhealthy image is rolled back with its data and skipped', () => {
   assert.ok(calls.includes('tag git-recipes:previous ghcr.io/corbui317/git-recipes:main'));
   assert.equal(calls.at(-1), 'compose up -d --pull never');
 });
+
+test('.env is read as data: a hostile line is never run', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'poll-'));
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'docker'), '#!/bin/bash\nexit 1\n');
+  chmodSync(join(bin, 'docker'), 0o755);
+  writeFileSync(join(dir, '.env'), `FOO='it's'; touch ${dir}/pwned\n$(touch ${dir}/pwned2)\nNOTIFY_URL='http://127.0.0.1:9/x'\n`);
+  execFileSync('bash', ['deploy/poll.sh', dir], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  assert.ok(!existsSync(join(dir, 'pwned')) && !existsSync(join(dir, 'pwned2')));
+});

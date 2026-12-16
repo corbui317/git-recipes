@@ -80,6 +80,6 @@ test('only the Owner or a Contributor can merge', async () => {
   const { admin, t, id, bid } = await scene();
   const inv = (await admin.post('/api/invites')).body.token;
   const bob = t.client();
-  await bob.post('/api/signup', { name: 'bob', password: 'pw', invite: inv });
+  await bob.post('/api/signup', { name: 'bob', password: 'pw-good-pass1', invite: inv });
   assert.equal((await bob.post(`/api/recipes/${id}/branches/${bid}/merge`, { note: 'm' })).status, 403);
 });

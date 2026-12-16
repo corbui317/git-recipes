@@ -11,9 +11,8 @@ function world(env: Record<string, string> = {}) {
   const t = setup({ fetch: idp.fetch }, oidcEnv(env));
   // The whole round trip: start -> provider -> callback. Returns the callback response.
   async function signIn(c: Client, person: Person, opts: { link?: boolean; state?: string } = {}) {
-    const start = await c.get('/api/auth/oidc/start' + (opts.link ? '?link=1' : ''));
-    assert.equal(start.status, 302);
-    return c.get(idp.approve(start.headers.get('location')!, person, { state: opts.state }));
+    const where = opts.link ? (await c.post('/api/auth/oidc/link')).body.url : (await c.get('/api/auth/oidc/start')).headers.get('location')!;
+    return c.get(idp.approve(where, person, { state: opts.state }));
   }
   return { t, idp, signIn };
 }
@@ -103,7 +102,7 @@ test('account details are stored and refreshed, and no provider token is stored'
   const db = (t.app as any).db;
   const row = db.prepare('SELECT * FROM oidc_identities').get();
   assert.deepEqual([row.issuer, row.subject, row.email, row.name, row.groups], ['https://idp.test', 'sub-amy', 'amy@x.io', 'Amy B', '["recipes-users","extra"]']);
-  const dump = JSON.stringify(['users', 'sessions', 'oidc_identities', 'settings'].map((n) => db.prepare(`SELECT * FROM ${n}`).all()));
+  const dump = JSON.stringify(['users', 'audit', 'oidc_identities', 'settings'].map((n) => db.prepare(`SELECT * FROM ${n}`).all()));
   assert.ok(idp.issued.length >= 4);
   for (const tok of idp.issued) assert.ok(!dump.includes(tok.split('.')[1] ?? tok), 'a provider token ended up in the database');
 });
@@ -123,9 +122,9 @@ test('the sign-in cookie is Secure only with an https PUBLIC_URL, and server set
   const { t, signIn } = world();
   const c = t.client();
   const r = await signIn(c, amy);
-  assert.ok(r.headers.getSetCookie().some((x) => x.startsWith('sid=') && x.includes('; Secure')));
+  assert.ok(r.headers.getSetCookie().some((x) => x.startsWith('__Host-sid=') && x.includes('; Secure')));
   const http = setup({}, { PUBLIC_URL: 'http://recipes.lan' }), h = http.client();
-  const { headers } = await h.post('/api/signup', { name: 'a', password: 'pw' });
+  const { headers } = await h.post('/api/signup', { name: 'a', password: 'pw-good-pass1' });
   assert.ok(!headers.getSetCookie().join().includes('Secure'));
   const { admin } = await adminClient(world().t);
   const s = JSON.stringify((await admin.get('/api/settings/server')).body);
@@ -151,13 +150,13 @@ test('Link sign-in attaches the account, then the next sign-in lands in the same
   // a second Cook cannot take the same provider account
   const { body } = await admin.post('/api/invites');
   const bob = t.client();
-  await bob.post('/api/signup', { name: 'bob', password: 'pw', invite: body.token });
+  await bob.post('/api/signup', { name: 'bob', password: 'pw-good-pass1', invite: body.token });
   assert.match(location(await signIn(bob, { ...amy, groups: ['recipes-admins'] }, { link: true })), /already linked to another Cook/);
 });
 
 test('linking needs a signed-in Cook', async () => {
   const { t } = world();
-  assert.equal((await t.client().get('/api/auth/oidc/start?link=1')).status, 401);
+  assert.equal((await t.client().post('/api/auth/oidc/link')).status, 401);
 });
 
 test('a saved email never links a Cook to a provider account: the provider user gets their own Cook', async () => {
