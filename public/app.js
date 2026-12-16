@@ -340,8 +340,9 @@ function sideBySide(changes, pick) {
     ${pick && !c.conflict ? `<select data-key="${esc(c.key)}"><option value="theirs">take</option><option value="ours">skip</option></select>` : ''}</div>`).join('');
 }
 
+const SCOPES = ['recipes', 'cooklog', 'shopping', 'favourites'];
 async function settingsView(msg = '') {
-  const admin = me.role === 'admin', [cooks, cats, srv, log] = admin ? await Promise.all([api('GET', '/users?removed=1'), api('GET', '/categories'), api('GET', '/settings/server'), api('GET', '/audit?limit=100')]) : [];
+  const admin = me.role === 'admin', toks = await api('GET', '/tokens'), [cooks, cats, srv, log] = admin ? await Promise.all([api('GET', '/users?removed=1'), api('GET', '/categories'), api('GET', '/settings/server'), api('GET', '/audit?limit=100')]) : [];
   shell(`<h1>Settings</h1><p class="err" id="msg">${esc(msg)}</p>
     <h2>You</h2><div class="panel stack">
       <form id="th" class="row"><label>Theme <select name="theme">${[['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${v === me.theme ? 'selected' : ''}>${l}</option>`).join('')}</select></label></form>
@@ -351,6 +352,13 @@ async function settingsView(msg = '') {
       <p><button data-act="all">Sign out everywhere</button> <span class="muted">Ends every session of yours, on every device, including this one.</span></p>
       ${me.oidc.linked ? `<p class="muted">Your role is set by ${esc(me.oidc.label)}: ${me.role === 'admin' ? 'Admin' : 'Cook'}.</p>` : ''}
     </div>
+    <h2>API tokens</h2><div class="panel stack">
+      <p class="muted">For scripts and Claude. A token can read or change only what you tick, never admin pages, deleting recipes or Settings. The routes are listed in api/openapi.yaml.</p>
+      <ul>${toks.map((t) => `<li>${esc(t.name)} <span class="muted">${SCOPES.filter((s) => t.scopes[s] !== 'off').map((s) => s + ': ' + t.scopes[s]).join(', ')} · expires ${esc(t.expiresAt.slice(0, 10))}${t.lastUsedAt ? ' · last used ' + esc(t.lastUsedAt.slice(0, 10)) : ' · never used'}</span> <button class="link" data-act="trev" data-id="${t.id}">revoke</button></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
+      <form id="tk" class="stack"><input name="name" placeholder="Token name" required>
+        <div class="row">${SCOPES.map((s) => `<label>${s} <select name="${s}"><option value="off">no access</option><option value="see">see</option><option value="change">change</option></select></label>`).join('')}</div>
+        <label>Expires in <select name="days"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select></label><button>Make token</button></form>
+      <p id="tok"></p></div>
     ${admin ? `<h2>Server</h2><div class="panel"><h3>Cooks</h3><ul>${cooks.map((u) => `<li>${esc(u.name)} ${u.removed ? '<span class="muted">(removed)</span> <button class="link" data-act="restore" data-id="' + u.id + '">restore</button>'
         : u.oidc ? `<span class="muted">${u.role === 'admin' ? 'Admin' : 'Cook'} · set by the provider</span>${u.id !== me.id ? ` <button class="link" data-act="rst" data-id="${u.id}">reset password</button> <button class="link" data-act="rm" data-id="${u.id}">remove</button>` : ''}`
         : `<select data-role="${u.id}" aria-label="Role of ${esc(u.name)}"><option value="cook" ${u.role === 'cook' ? 'selected' : ''}>Cook</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select>${u.id !== me.id ? ` <button class="link" data-act="rst" data-id="${u.id}">reset password</button> <button class="link" data-act="rm" data-id="${u.id}">remove</button>` : ''}`}</li>`).join('')}</ul>
@@ -365,7 +373,15 @@ async function settingsView(msg = '') {
   $('th').onchange = (e) => api('PATCH', '/me', { theme: e.target.value }).then((u) => { me.theme = u.theme; applyTheme(u.theme); }).catch(fail);
   submit('pf', async (v) => { me = await api('PATCH', '/me', v); settingsView('Saved'); });
   if ($('pw')) submit('pw', (v) => api('POST', '/me/password', v).then(() => settingsView('Password changed'), (e) => settingsView(e.message)));
+  submit('tk', async (v) => {
+    const { name, days, ...scopes } = v;
+    const t = await api('POST', '/tokens', { name, days: Number(days), scopes }).catch((e) => { settingsView(e.message); return null; });
+    if (t) $('tok').innerHTML = `Copy this token now, it is shown once: <input readonly value="${esc(t.token)}"> <button data-act="cp">Copy</button>`;
+  });
   Object.assign(acts, {
+    // clipboard needs HTTPS; on plain HTTP just select the link so Ctrl/Cmd+C works
+    cp: (b) => { const i = b.previousElementSibling; i.select(); (navigator.clipboard?.writeText(i.value) ?? Promise.reject()).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Press Ctrl+C'; }); },
+    trev: (b) => confirm('Revoke this token? Anything using it stops working.') && run(api('DELETE', `/tokens/${b.dataset.id}`)),
     all: async () => { if (confirm('Sign out everywhere, including here?')) { await api('POST', '/logout-all'); loginView(); } },
     link: async () => { location.href = (await api('POST', '/auth/oidc/link')).url; },
   });
@@ -381,8 +397,6 @@ async function settingsView(msg = '') {
       const { link } = await api('POST', `/users/${b.dataset.id}/reset`).catch((e) => { settingsView(e.message); return {}; });
       if (link) $('rlink').innerHTML = `Send this link to the Cook (works once, for 1 hour): <input readonly value="${esc(location.origin + link)}"> <button data-act="cp">Copy</button>`;
     },
-    // clipboard needs HTTPS; on plain HTTP just select the link so Ctrl/Cmd+C works
-    cp: (b) => { const i = b.previousElementSibling; i.select(); (navigator.clipboard?.writeText(i.value) ?? Promise.reject()).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Press Ctrl+C'; }); },
     clog: () => confirm('Clear the activity log? The clearing itself is recorded.') && run(api('DELETE', '/audit')),
     rm: (b) => confirm('Remove this Cook? Their recipes stay.') && run(api('DELETE', `/users/${b.dataset.id}`)),
     ren: (b) => { const name = prompt('New name'); if (name) return run(api('PATCH', `/categories/${b.dataset.id}`, { name })); },

@@ -1,0 +1,960 @@
+openapi: 3.0.3
+info:
+  title: Git Recipes API
+  version: 3.0.0
+  description: |
+    Every route of the Git Recipes server. A test (test/openapi.test.ts) fails when this file and the route table disagree.
+    Browsers use the session cookie on /api/*. Scripts use a scoped bearer token (grt_...) on /api/token/*, which mirrors the
+    Cook-level routes marked with x-token-scope and refuses everything else (admin, deleting recipes, contributors, Settings).
+    Writes need the same origin and JSON bodies (415 otherwise); token routes skip the origin check but refuse a session cookie.
+servers:
+  - url: /
+paths:
+  /api/signup:
+    post:
+      summary: "Sign up. The first Cook becomes Admin; everyone else needs an invite."
+      tags: [Cook]
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/login:
+    post:
+      summary: "Sign in with name and password; sets the session cookie."
+      tags: [Cook]
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/logout:
+    post:
+      summary: "Sign out of this browser."
+      tags: [Cook]
+      security: []
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/logout-all:
+    post:
+      summary: "Sign out everywhere: ends every session and every API token of this Cook."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/me:
+    get:
+      summary: "The signed-in Cook, theme, email and linked provider account."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      summary: "Change name, email or theme."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/me/password:
+    post:
+      summary: "Change password. Ends every other session and every API token."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/invites:
+    post:
+      summary: "Admin: make a single-use invite link (7 days)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/users/{id1}/reset:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Admin: make a one-hour password reset link for a Cook."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/reset/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Name of the Cook a reset link belongs to."
+      tags: [Cook]
+      security: []
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Set a new password with a reset link."
+      tags: [Cook]
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/config:
+    get:
+      summary: "What the sign-in page offers (password, OIDC, first sign-up)."
+      tags: [Cook]
+      security: []
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/settings/server:
+    get:
+      summary: "Admin: server sign-in settings."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      summary: "Admin: change server sign-in settings."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/users:
+    get:
+      summary: "List Cooks (Admin sees removed ones with ?removed=1)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/users/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: "Admin: change a Cook role."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Admin: remove a Cook (their recipes stay)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/users/{id1}/restore:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Admin: restore a removed Cook."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/categories:
+    get:
+      summary: "List categories."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Admin: add a category."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/categories/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: "Admin: rename a category."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Admin: delete a category."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/audit:
+    get:
+      summary: "Admin: the activity log."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Admin: clear the activity log (the clearing is logged)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes:
+    post:
+      summary: "Create a Recipe (its first Version)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      summary: "Search and list recipes (q, ingredient, category, tag, favourites=1)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "One Recipe: latest Version, branches, contributors, fork info."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: "Save a new Version (needs a note)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Owner or Admin: delete a Recipe."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/versions:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "History of a Recipe."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/versions/{id2}:
+    parameters:
+      - { name: id3, in: path, required: true, schema: { type: integer } }
+      - { name: id4, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "One Version."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/restore:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Restore an old Version as a new Version."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/compare:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Compare two Versions."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/contributors/{id2}:
+    parameters:
+      - { name: id3, in: path, required: true, schema: { type: integer } }
+      - { name: id4, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Owner or Admin: add a contributor."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Owner or Admin: remove a contributor."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/branches:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Start a Branch."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/branches/{id2}:
+    parameters:
+      - { name: id3, in: path, required: true, schema: { type: integer } }
+      - { name: id4, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: "Delete a Branch."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/branches/{id2}/merge:
+    parameters:
+      - { name: id3, in: path, required: true, schema: { type: integer } }
+      - { name: id4, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Preview a Merge."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Merge a Branch into Main."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/fork:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Fork a Recipe."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/pull:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Preview a Pull from the Original."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Pull the Original into a Fork."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/labels:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Set category and tags."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/export:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Export a Recipe as a file."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/cover:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "The cover photo."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: "Upload a cover photo (image body)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { required: true, content: { image/*: { schema: { type: string, format: binary } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Remove the cover photo."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/favourite:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Favourite a Recipe."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Unfavourite a Recipe."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/cooklog:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Cook log entries of a Recipe."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Add a Cook log entry."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/cooklog/{id2}:
+    parameters:
+      - { name: id3, in: path, required: true, schema: { type: integer } }
+      - { name: id4, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Edit a Cook log entry."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Delete a Cook log entry."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/shopping:
+    get:
+      summary: "The Cook shopping list."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/shopping/recipes:
+    post:
+      summary: "Add a Recipe to the shopping list."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/shopping/recipes/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: "Take a Recipe back off the shopping list."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/shopping/items:
+    post:
+      summary: "Add a free-text item."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/shopping/lines/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: "Tick or untick a line."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/shopping/ticked:
+    delete:
+      summary: "Clear ticked lines."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/import:
+    post:
+      summary: "Import a Recipe draft from a web page address (nothing is saved)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/oidc/start:
+    get:
+      summary: "Begin provider sign-in (redirects)."
+      tags: [Cook]
+      security: []
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/oidc/link:
+    post:
+      summary: "Begin linking a provider account to this Cook; returns the provider URL."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/oidc/callback:
+    get:
+      summary: "Provider sign-in return address (redirects)."
+      tags: [Cook]
+      security: []
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/tokens:
+    get:
+      summary: "List your API tokens (never the secret)."
+      tags: [Tokens]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Make an API token. The secret is shown once, in this response."
+      tags: [Tokens]
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/tokens/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: "Revoke an API token."
+      tags: [Tokens]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/me:
+    get:
+      summary: "The signed-in Cook, theme, email and linked provider account."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/categories:
+    get:
+      summary: "List categories."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes:
+    get:
+      summary: "Search and list recipes (q, ingredient, category, tag, favourites=1)."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      summary: "Search and list recipes (q, ingredient, category, tag, favourites=1)."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { favourites: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Create a Recipe (its first Version)."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "One Recipe: latest Version, branches, contributors, fork info."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: "Save a new Version (needs a note)."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/versions:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "History of a Recipe."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/versions/{id2}:
+    parameters:
+      - { name: id3, in: path, required: true, schema: { type: integer } }
+      - { name: id4, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "One Version."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/compare:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Compare two Versions."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/export:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Export a Recipe as a file."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/cover:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "The cover photo."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: "Upload a cover photo (image body)."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/branches/{id2}/merge:
+    parameters:
+      - { name: id3, in: path, required: true, schema: { type: integer } }
+      - { name: id4, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Preview a Merge."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Merge a Branch into Main."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/pull:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Preview a Pull from the Original."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Pull the Original into a Fork."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/restore:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Restore an old Version as a new Version."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/branches:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Start a Branch."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/fork:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Fork a Recipe."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/labels:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Set category and tags."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/import:
+    post:
+      summary: "Import a Recipe draft from a web page address (nothing is saved)."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { recipes: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/cooklog:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Cook log entries of a Recipe."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { cooklog: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: "Add a Cook log entry."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { cooklog: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/cooklog/{id2}:
+    parameters:
+      - { name: id3, in: path, required: true, schema: { type: integer } }
+      - { name: id4, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Edit a Cook log entry."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { cooklog: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Delete a Cook log entry."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { cooklog: change }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/favourite:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Favourite a Recipe."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { favourites: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Unfavourite a Recipe."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { favourites: change }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/shopping:
+    get:
+      summary: "The Cook shopping list."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { shopping: see }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/shopping/recipes:
+    post:
+      summary: "Add a Recipe to the shopping list."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { shopping: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/shopping/recipes/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: "Take a Recipe back off the shopping list."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { shopping: change }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/shopping/items:
+    post:
+      summary: "Add a free-text item."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { shopping: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/shopping/lines/{id1}:
+    parameters:
+      - { name: id2, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: "Tick or untick a line."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { shopping: change }
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/shopping/ticked:
+    delete:
+      summary: "Clear ticked lines."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: { shopping: change }
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: sid, description: "Signed session cookie (__Host-sid on https)" }
+    bearer: { type: http, scheme: bearer, description: "grt_ API token; the only credential accepted on /api/token/*" }
+  responses:
+    Error:
+      description: "{ error: message }. 400 invalid, 401 not signed in or bad token, 403 not allowed, 404 not found, 415 not JSON, 429 throttled."
+      content: { application/json: { schema: { type: object, properties: { error: { type: string } } } } }

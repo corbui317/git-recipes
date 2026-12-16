@@ -16,6 +16,7 @@ import { auditRoutes, record } from './audit.ts';
 import { loadSecret, sessionFrom } from './session.ts';
 import { makeThrottle, type Throttle } from './throttle.ts';
 import { oidcRoutes, makeOidc, type Oidc } from './oidc.ts';
+import { tokenRoutes, findToken, allowed, type TokenUser } from './tokens.ts';
 
 export { HttpError };
 
@@ -33,6 +34,7 @@ export type Ctx = {
   env: Record<string, string | undefined>;
   ip: string;
   throttle: Throttle;
+  token: TokenUser['token'] | null;
   session: { secret: Buffer; secure: boolean; days: number };
   audit: (kind: string, o?: { actor?: number | null; target?: number | null; detail?: Record<string, unknown> }) => void;
 };
@@ -60,7 +62,7 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
   // Files made by an older version may be world-readable.
   for (const f of [dir, dataDir, dbPath]) try { chmodSync(f, f === dbPath ? 0o600 : 0o700); } catch {}
   for (const f of readdirSync(dataDir)) try { chmodSync(join(dataDir, f), 0o600); } catch {}
-  const routes: Route[] = [...authRoutes, ...auditRoutes, ...recipeRoutes, ...coverRoutes, ...favouriteRoutes, ...cookLogRoutes, ...shoppingRoutes, ...importRoutes, ...oidcRoutes];
+  const routes: Route[] = [...authRoutes, ...auditRoutes, ...recipeRoutes, ...coverRoutes, ...favouriteRoutes, ...cookLogRoutes, ...shoppingRoutes, ...importRoutes, ...oidcRoutes, ...tokenRoutes];
   const netFull: Net = { fetch: globalThis.fetch, importFetch: net.fetch ?? guardedFetch, lookup: dnsLookup, ...net };
   const oidc = makeOidc(env, netFull);
   const secure = !!env.PUBLIC_URL?.startsWith('https://');
@@ -88,7 +90,10 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
   }
 
   async function handle(req: Request, ip: string): Promise<Response> {
-    const url = new URL(req.url);
+    const rawUrl = new URL(req.url);
+    // /api/token/x runs the Cook-level /api/x handler, for a bearer token only (checked below).
+    const viaToken = rawUrl.pathname.startsWith('/api/token/');
+    const url = viaToken ? new URL('/api/' + rawUrl.pathname.slice('/api/token/'.length) + rawUrl.search, rawUrl) : rawUrl;
     if (req.method === 'GET' && FILES[url.pathname])
       return new Response(pub(FILES[url.pathname]), { headers: { 'content-type': TYPES[FILES[url.pathname].split('.')[1]], ...PAGE_HEADERS } });
     const cookies: string[] = [];
@@ -100,9 +105,24 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
         if (m) { route = r; params = m.slice(1); break; }
       }
       if (!route) throw new HttpError(404, 'not found');
-      if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) throw new HttpError(403, 'cross-site request refused');
-      const s = sessionFrom(session.secret, req.headers.get('cookie') ?? '', secure);
-      const user = (s && db.prepare('SELECT id, name, role FROM users WHERE id = ? AND removed = 0 AND session_version = ?').get(s.uid, s.ver)) as Ctx['user'] || null;
+      let tok: TokenUser | null = null, tokenHandler: Handler | undefined;
+      if (viaToken) {
+        // The bearer is the only credential: a session cookie beside it is refused, so a browser can't be tricked into riding one.
+        if (/(^|;\s*)(__Host-sid|sid)=/.test(req.headers.get('cookie') ?? '')) throw new HttpError(401, 'token routes take only the bearer token, no cookie');
+        tok = findToken(db, req.headers.get('authorization'));
+        if (!tok) {
+          try { throttle.gate(ip); } finally { throttle.fail(ip); }
+          throw new HttpError(401, 'invalid, expired or revoked token');
+        }
+        const a = allowed(tok, req.method, url.pathname, url);
+        if (!a.entry) {
+          record(db, env, 'token.refused', { actor: tok.user.id, ip, detail: { token: tok.token.id, method: req.method, path: rawUrl.pathname } });
+          throw new HttpError(403, a.need ? `this token needs ${a.need[2]}: ${a.need[3]} access` : 'tokens cannot use this route');
+        }
+        tokenHandler = a.entry[4]?.handler;
+      } else if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) throw new HttpError(403, 'cross-site request refused');
+      const s = viaToken ? null : sessionFrom(session.secret, req.headers.get('cookie') ?? '', secure);
+      const user = tok?.user ?? ((s && db.prepare('SELECT id, name, role FROM users WHERE id = ? AND removed = 0 AND session_version = ?').get(s.uid, s.ver)) as Ctx['user'] || null);
       if (!user && !route[3]) throw new HttpError(401, 'login required');
       let body: any = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') {
@@ -117,11 +137,12 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
         }
       }
       const c: Ctx = {
-        db, req, url, params, body, user, dataDir, net: netFull, oidc, env, ip, throttle, session,
+        db, req, url, params, body, user, dataDir, net: netFull, oidc, env, ip, throttle, session, token: tok?.token ?? null,
         setCookie: (v) => cookies.push(secure ? v + '; Secure' : v),
         audit: (kind, o) => record(db, env, kind, { actor: c.user?.id, ip, ...o }),
       };
-      const out = await route[2](c);
+      const out = await (tokenHandler ?? route[2])(c);
+      if (tok && req.method !== 'GET') c.audit('token.write', { detail: { token: tok.token.id, method: req.method, path: rawUrl.pathname } });
       const { __status, ...data } = (out ?? { ok: true }) as any;
       const res = out instanceof Response ? out : Response.json(Array.isArray(out) ? out : data, { status: __status });
       cookies.forEach((v) => res.headers.append('set-cookie', v));
@@ -134,5 +155,5 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
       throw e;
     }
   }
-  return { fetch, db, oidc, session };
+  return { fetch, db, oidc, session, routes };
 }
