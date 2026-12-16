@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// What the page showed, in the CI log, when a step fails.
+test.afterEach(async ({ page }, info) => { if (info.status !== info.expectedStatus) console.log('PAGE AT FAILURE:', page.url(), '\n' + (await page.locator('body').innerText())); });
+
 // Load, sign up the first Cook, make a recipe, sign out and back in, open the recipe.
 test('sign in and open a recipe', async ({ page }) => {
   await page.goto('/');
