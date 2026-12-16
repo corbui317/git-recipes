@@ -5,7 +5,7 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  api:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,10 +14,41 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test
-      - run: docker build -t git-recipes:ci .
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci # the smoke test starts the api from the repo root
+      - run: npm ci
+        working-directory: web
+      - run: npm run build # strict tsc, then vite build
+        working-directory: web
+      - run: npm test
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run e2e -- --trace off
+        working-directory: web
+
+  # Builds both images and runs the real stack: nginx has to start, proxy /api and send the page headers.
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait
+      - run: |
+          curl -fsS http://localhost:3000/api/auth/config
+          curl -fsSI http://localhost:3000/ | tee /dev/stderr | grep -i "content-security-policy: default-src 'self'"
+          curl -fsS http://localhost:3000/some/deep/link | grep -q '<div id="app">'
+      - if: failure()
+        run: docker compose logs
 
   publish:
-    needs: test
+    needs: [api, web, stack]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Publish in push order, so an older run can't overwrite `main` with an older image.
@@ -25,6 +56,11 @@ jobs:
     permissions:
       contents: read
       packages: write
+    strategy:
+      matrix:
+        include:
+          - { name: api, context: . }
+          - { name: web, context: web }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -38,9 +74,9 @@ jobs:
         run: echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ matrix.context }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/corbui317/git-recipes:main
-            ghcr.io/corbui317/git-recipes:sha-${{ steps.tags.outputs.sha }}
+            ghcr.io/corbui317/git-recipes-${{ matrix.name }}:main
+            ghcr.io/corbui317/git-recipes-${{ matrix.name }}:sha-${{ steps.tags.outputs.sha }}

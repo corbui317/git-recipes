@@ -29,4 +29,4 @@ done
 sudo -u "$USER_" -g docker bash -c "cd $DIR && docker compose up -d"
 systemctl daemon-reload
 systemctl enable --now git-recipes.timer
-echo "Done. App on port 3001. Log: $DIR/.deploy/deploy.log"
+echo "Done. App on port 3000 (this machine; see README for Tailscale Serve). Log: $DIR/.deploy/deploy.log"

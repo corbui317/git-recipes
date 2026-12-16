@@ -1,8 +1,7 @@
+# Builds both containers from this checkout: api (node + SQLite) and web (nginx + the React app). Open http://localhost:3000.
 services:
-  app:
+  api:
     build: .
-    ports:
-      - "3000:3000"
     volumes:
       - recipes-data:/data
     environment: # all optional: leave them out and everyone signs in with a password. See docs/sign-in.md
@@ -17,10 +16,28 @@ services:
       OIDC_USER_GROUP: ${OIDC_USER_GROUP:-}
       OIDC_GROUPS_CLAIM: ${OIDC_GROUPS_CLAIM:-}
       OIDC_MATCH_CLAIM: ${OIDC_MATCH_CLAIM:-}
-      TRUST_PROXY: ${TRUST_PROXY:-}
+      TRUST_PROXY: ${TRUST_PROXY:-1} # the api always sits behind the web container, which adds the real client address
       SESSION_DAYS: ${SESSION_DAYS:-}
       AUDIT_LOG: ${AUDIT_LOG:-}
       AUDIT_DAYS: ${AUDIT_DAYS:-}
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/auth/config"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+  web:
+    build: web
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 volumes:
   recipes-data:

@@ -1,0 +1,5 @@
+{
+  "name": "Git Recipes", "short_name": "Recipes", "start_url": "/", "scope": "/", "display": "standalone",
+  "background_color": "#f8f3ea", "theme_color": "#f8f3ea",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
