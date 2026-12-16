@@ -79,3 +79,11 @@ test('recipe view is usable on a phone', async () => {
   const html = (await admin.get('/')).body;
   assert.match(html, /name="viewport" content="width=device-width/);
 });
+
+test('ingredient and step ids that could break out of HTML are refused', async () => {
+  const { admin } = await adminClient();
+  const bad = { ...pancakes(), ingredients: [{ id: 'x"><img src=x onerror=alert(1)>', item: 'egg' }] };
+  assert.equal((await admin.post('/api/recipes', bad)).status, 400);
+  assert.equal((await admin.post('/api/recipes', { ...pancakes(), steps: [{ id: 'a b', text: 'Mix' }] })).status, 400);
+  assert.equal((await admin.post('/api/recipes', { ...pancakes(), steps: [{ id: 'step_1-a', text: 'Mix' }] })).status, 201);
+});
