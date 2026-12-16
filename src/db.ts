@@ -86,6 +86,11 @@ CREATE TABLE invites (token_hash TEXT PRIMARY KEY, used_by INTEGER, expires_at I
 CREATE TABLE audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor_id INTEGER, kind TEXT NOT NULL, target_id INTEGER, ip TEXT, detail TEXT);
 `,
+  // v3 API tokens: only the sha256 is stored; session_version at creation lets "sign out everywhere" and a new password end them
+  `CREATE TABLE api_tokens (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE, scopes TEXT NOT NULL, session_version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT, uses INTEGER NOT NULL DEFAULT 0);`,
 ];
 const CI_NAMES = 5; // index of the step that makes names unique ignoring case
 
