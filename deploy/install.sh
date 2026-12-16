@@ -26,7 +26,7 @@ chown -R "$USER_" "$DIR"
 for f in git-recipes.service git-recipes.timer; do
   sed -e "s#__DIR__#$DIR#g" -e "s#__USER__#$USER_#g" "$here/$f" > "/etc/systemd/system/$f"
 done
-sudo -u "$USER_" -g docker bash -c "cd $DIR && docker compose up -d"
+sudo -u "$USER_" -g docker bash -c "cd $DIR && docker compose up -d --remove-orphans"
 systemctl daemon-reload
 systemctl enable --now git-recipes.timer
 echo "Done. App on port 3000 (this machine; see README for Tailscale Serve). Log: $DIR/.deploy/deploy.log"

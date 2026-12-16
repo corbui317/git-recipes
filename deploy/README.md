@@ -23,6 +23,18 @@ Every 5 minutes `poll.sh` checks whether the `main` api or web image changed. If
 Log: `/opt/git-recipes/.deploy/deploy.log`. If Docker is not running it logs one line and tries again later.
 To retry a skipped version, delete its line from `.deploy/skipped`. Check the timer with `systemctl list-timers git-recipes.timer`.
 
+## Upgrading from the single-container version
+
+The app is now two containers (`git-recipes-api`, `git-recipes-web`) and the old `git-recipes` image is no longer published. Once, on the server:
+
+```sh
+cd /opt/git-recipes && docker compose down          # stops the old git-recipes container
+# copy the new deploy/ folder over, then re-run the installer from it:
+sudo -E ./install.sh                                # installs the new compose file and poll.sh, starts both containers
+```
+
+Until `install.sh` is re-run, the old `poll.sh` keeps watching the old image and the server stays on the old version. The first deploy has no previous images to roll back to; a failed one still restores `data/`.
+
 ## Upgrading to the hardened server (v3)
 
 - **Everyone signs in again once.** Sessions are now signed cookies, so the old session table is dropped. Deleting `data/secret` later signs everyone out the same way.

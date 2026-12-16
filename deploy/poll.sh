@@ -55,7 +55,7 @@ fi
 
 # A failed `up` leaves the old container running and healthy, so it must count as unhealthy.
 healthy=
-docker compose up -d >/dev/null 2>&1 && for _ in $(seq 24); do
+docker compose up -d --remove-orphans >/dev/null 2>&1 && for _ in $(seq 24); do
   [ "$(docker inspect -f '{{.State.Health.Status}}' git-recipes-api 2>/dev/null)" = healthy ] && [ "$(docker inspect -f '{{.State.Health.Status}}' git-recipes-web 2>/dev/null)" = healthy ] && healthy=1 && break
   sleep 5
 done
