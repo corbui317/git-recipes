@@ -427,23 +427,23 @@ async function settingsView(msg = '') {
     trev: (b) => confirm('Revoke this token? Anything using it stops working.') && run(api('DELETE', `/tokens/${b.dataset.id}`)),
     all: async () => { if (confirm('Sign out everywhere, including here?')) { await api('POST', '/logout-all'); loginView(); } },
     link: async () => { location.href = (await api('POST', '/auth/oidc/link')).url; },
-    pkadd: () => withProof(async (proof) => {
+    pkadd: () => withProof('add', async (proof) => {
       const { options, flow } = await api('POST', '/passkeys/register-options');
       await api('POST', '/passkeys', { flow, response: await makePasskey(options), name: $('pkname').value, proof });
       settingsView('Passkey added');
     }),
-    pkrm: (b) => confirm('Remove this passkey?') && withProof(async (proof) => { await api('POST', `/passkeys/${b.dataset.id}/remove`, { proof }); settingsView('Passkey removed'); }),
+    pkrm: (b) => confirm('Remove this passkey?') && withProof('remove', async (proof) => { await api('POST', `/passkeys/${b.dataset.id}/remove`, { proof }); settingsView('Passkey removed'); }),
     pkren: (b) => { const name = prompt('New name', b.dataset.name); if (name) return run(api('PATCH', `/passkeys/${b.dataset.id}`, { name })); },
-    pkdev: () => withProof(async (proof) => {
+    pkdev: () => withProof('device', async (proof) => {
       const d = await api('POST', '/passkeys/device-code', { proof });
       $('dcode').innerHTML = `Enter this on the new device within 10 minutes (shown once): <b>${esc(d.code)}</b>`;
     }),
   });
   // Fresh proof: the typed password, else a passkey prompt.
-  const withProof = async (fn) => {
+  const withProof = async (action, fn) => {
     try {
       const pw = $('pkpw')?.value;
-      await fn(pw ? { password: pw } : await (async () => { const { options, flow } = await api('POST', '/passkeys/proof-options'); return { flow, response: await getPasskey(options) }; })());
+      await fn(pw ? { password: pw } : await (async () => { const { options, flow } = await api('POST', '/passkeys/proof-options', { action }); return { flow, response: await getPasskey(options) }; })());
     } catch (e) { settingsView(prompted(e).message); }
   };
   if (!admin) return;

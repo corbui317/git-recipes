@@ -956,11 +956,11 @@ paths:
       security: [{ session: [] }]
       requestBody: { content: { application/json: { schema: { type: object } } } }
       responses:
-        '200': { description: OK }
+        '201': { description: OK }
         default: { $ref: '#/components/responses/Error' }
   /api/passkeys/proof-options:
     post:
-      summary: "Options for proving it is you with a passkey: send the assertion back as proof { flow, response }."
+      summary: "Options for proving it is you with a passkey, for one action ({ action: add | remove | device }): send the assertion back as proof { flow, response }."
       tags: [Cook]
       security: [{ session: [] }]
       responses:
@@ -1003,7 +1003,7 @@ paths:
       security: [{ session: [] }]
       requestBody: { content: { application/json: { schema: { type: object } } } }
       responses:
-        '200': { description: OK }
+        '201': { description: OK }
         default: { $ref: '#/components/responses/Error' }
   /api/auth/passkey/options:
     post:
@@ -1038,7 +1038,7 @@ paths:
       security: []
       requestBody: { content: { application/json: { schema: { type: object } } } }
       responses:
-        '200': { description: OK }
+        '201': { description: OK }
         default: { $ref: '#/components/responses/Error' }
   /api/auth/device-code/options:
     post:
@@ -1056,7 +1056,7 @@ paths:
       security: []
       requestBody: { content: { application/json: { schema: { type: object } } } }
       responses:
-        '200': { description: OK }
+        '201': { description: OK }
         default: { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:

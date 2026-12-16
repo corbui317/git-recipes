@@ -7,7 +7,7 @@ Out of the box everyone signs in with a name and password (the first person to s
 OIDC providers want an https address for the app, and the session cookie should only travel over https. On the server:
 
 ```sh
-tailscale serve --bg 3000      # use the port the app listens on (3001 in deploy/docker-compose.yml)
+tailscale serve --bg 3000      # use the port the app listens on
 tailscale serve status         # shows https://<host>.<tailnet>.ts.net
 ```
 

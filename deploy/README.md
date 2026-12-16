@@ -12,7 +12,7 @@ Install Docker Engine with the compose and buildx plugins (Docker's apt repo ins
 NOTIFY_URL='https://discord.com/api/webhooks/...' sudo -E ./install.sh   # NOTIFY_URL is optional
 ```
 
-It sets up `/opt/git-recipes` and a systemd timer. The app is on http://<server>:3001 (the first sign-up becomes admin).
+It sets up `/opt/git-recipes` and a systemd timer. The app is on http://<server>:3000 (the first sign-up becomes admin).
 
 Every 5 minutes `poll.sh` checks whether the `main` image changed. If so it:
 
@@ -36,7 +36,7 @@ To retry a skipped version, delete its line from `.deploy/skipped`. Check the ti
 
 Passkeys (Face ID, Touch ID, fingerprint) only work on an https address, so the plain `http://<server-ip>` address can't use them. Passwords and OIDC work on either.
 
-1. On the server, run `sudo tailscale serve --bg 3001` (the port the app listens on; see `docker-compose.yml`) and `tailscale serve status` to read the address, such as `https://worth-server.tail1234.ts.net`.
+1. On the server, run `sudo tailscale serve --bg 3000` (the port the app listens on; see `docker-compose.yml`) and `tailscale serve status` to read the address, such as `https://worth-server.tail1234.ts.net`.
 2. Put that address in `/opt/git-recipes/.env` as `PUBLIC_URL=https://worth-server.tail1234.ts.net` (also set `TRUST_PROXY=1` so the sign-in throttle sees real addresses), then `docker compose up -d` in `/opt/git-recipes`.
 3. From then on open the app at that https address. The session cookie is Secure, so it will not stick on the plain http one, and everyone signs in again once. A passkey belongs to that exact host name: change the address later and old passkeys stop working (`RP_ID` and `ORIGIN` can override what the app derives from `PUBLIC_URL`).
 4. Each Cook adds passkeys in Settings › Passkeys (up to 20), proving it is them with a passkey or their current password. Cooks who only use a provider (OIDC) have neither yet: an Admin makes them a reset link in Settings › Server so they can set a password, then they can add a passkey.

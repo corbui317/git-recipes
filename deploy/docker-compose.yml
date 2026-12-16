@@ -1,5 +1,5 @@
 # Git Recipes on your own machine. Follows the `main` image that CI publishes.
-# Run `docker compose up -d` in this folder, then open http://localhost:3001.
+# Run `docker compose up -d` in this folder, then open http://localhost:3000.
 # The first person to sign up becomes the admin. poll.sh keeps it up to date.
 services:
   git-recipes:

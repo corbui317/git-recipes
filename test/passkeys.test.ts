@@ -87,14 +87,14 @@ test('adding, removing or making a device code without fresh proof gets 403, and
 test('a passkey assertion is fresh proof, once, and only for that Cook', async () => {
   const t = world(), c = await cook(t);
   const { a } = await addPasskey(c);
-  const prove = async () => { const { body } = await c.post('/api/passkeys/proof-options'); return { flow: body.flow, response: a.assert(body.options) }; };
+  const prove = async (action = 'add') => { const { body } = await c.post('/api/passkeys/proof-options', { action }); return { flow: body.flow, response: a.assert(body.options) }; };
   const p = await prove();
   assert.equal((await addPasskey(c, new Authenticator(), p)).r.status, 201);
   assert.equal((await addPasskey(c, new Authenticator(), p)).r.status, 403); // the flow was spent
   const other = t.client();
   await other.post('/api/signup', { name: 'bo', password: PW, invite: (await c.post('/api/invites')).body.token });
   assert.equal((await other.post('/api/passkeys/device-code', { proof: p })).status, 403);
-  assert.equal((await other.post('/api/passkeys/proof-options')).status, 409); // bo has no passkey: use the password
+  assert.equal((await other.post('/api/passkeys/proof-options', { action: 'add' })).status, 409); // bo has no passkey: use the password
 });
 
 test('the last way in cannot be removed; with a password, a passkey can', async () => {
@@ -110,7 +110,7 @@ test('the last way in cannot be removed; with a password, a passkey can', async 
   assert.equal((await anon.post('/api/auth/passkey/signup', { flow: o.flow, response: pia.register(o.options) })).status, 201);
   const gone = await anon.post(`/api/passkeys/${pia.credentialId}/remove`, { proof: { password: PW } });
   assert.equal(gone.status, 403); // she has no password to prove with
-  const { body } = await anon.post('/api/passkeys/proof-options');
+  const { body } = await anon.post('/api/passkeys/proof-options', { action: 'remove' });
   const r = await anon.post(`/api/passkeys/${pia.credentialId}/remove`, { proof: { flow: body.flow, response: pia.assert(body.options) } });
   assert.equal(r.status, 409);
   assert.equal((await anon.get('/api/passkeys')).body.length, 1);
@@ -204,4 +204,41 @@ test('API tokens cannot reach passkey routes', async () => {
     const res = await t.app.fetch(new Request('http://test' + p, { method: m, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: m === 'POST' ? '{}' : undefined }));
     assert.equal(res.status, 403);
   }
+});
+
+test('one address cannot use up the pending passkey steps for everyone', async () => {
+  const t = world(), owner = await cook(t);
+  await addPasskey(owner);
+  const flood = t.client();
+  let last = 0;
+  for (let i = 0; i < 11; i++) last = (await flood.post('/api/auth/passkey/options')).status;
+  assert.equal(last, 429);
+  assert.equal((await t.client().post('/api/auth/passkey/options')).status, 429); // same address is capped...
+  const other = await t.app.fetch(new Request('http://test/api/auth/passkey/options', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: '{}' }), '203.0.113.9');
+  assert.equal(other.status, 200); // ...another address is not
+});
+
+test('a passkey prompt made for one action cannot be spent on another', async () => {
+  const t = world(), c = await cook(t);
+  const { a } = await addPasskey(c);
+  const { body } = await c.post('/api/passkeys/proof-options', { action: 'add' });
+  const proof = { flow: body.flow, response: a.assert(body.options) };
+  assert.equal((await c.post(`/api/passkeys/${a.credentialId}/remove`, { proof })).status, 403);
+  assert.equal((await c.post('/api/passkeys/proof-options', { action: 'bogus' })).status, 400);
+});
+
+test('removing a Cook voids their device code, and a failed proof is not logged as a failed sign-in', async () => {
+  const t = world(), c = await cook(t);
+  const inv = (await c.post('/api/invites')).body.token, bo = t.client();
+  await bo.post('/api/signup', { name: 'bo', password: PW, invite: inv });
+  const code = (await bo.post('/api/passkeys/device-code', { proof: { password: PW } })).body.code;
+  const id = (t.app.db.prepare("SELECT id FROM users WHERE name = 'bo'").get() as any).id;
+  await c.del(`/api/users/${id}`);
+  await c.post(`/api/users/${id}/restore`);
+  assert.equal((await t.client().post('/api/auth/device-code/options', { code })).status, 404);
+  const { a } = await addPasskey(c);
+  const { body } = await c.post('/api/passkeys/proof-options', { action: 'add' });
+  await c.post('/api/passkeys', { flow: body.flow, response: new Authenticator().assert(body.options, { id: a.credentialId }), proof: { flow: body.flow, response: {} } });
+  const kinds = (await c.get('/api/audit')).body.events.map((e: any) => e.kind);
+  assert.ok(kinds.includes('auth.proof.fail') && !kinds.includes('auth.login.fail'));
 });

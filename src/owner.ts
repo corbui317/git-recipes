@@ -14,8 +14,8 @@ export function runOwner(db: DatabaseSync, argv: string[], env: Record<string, s
   const [cmd, name, ...extra] = argv;
   const fail = (m: string) => ({ out: m, code: 1 });
   if (cmd === 'list' && !name) {
-    const rows = db.prepare(`SELECT id, name, role, removed, password IS NOT NULL pw, EXISTS (SELECT 1 FROM oidc_identities WHERE user_id = users.id) oidc FROM users ORDER BY id`).all() as any[];
-    return { out: ['id\tname\trole\tremoved\tsign-in', ...rows.map((u) => [u.id, u.name, u.role, u.removed ? 'yes' : 'no', u.pw && u.oidc ? 'both' : u.oidc ? 'oidc' : 'password'].join('\t'))].join('\n'), code: 0 };
+    const rows = db.prepare(`SELECT id, name, role, removed, password IS NOT NULL pw, EXISTS (SELECT 1 FROM passkeys WHERE user_id = users.id) pk, EXISTS (SELECT 1 FROM oidc_identities WHERE user_id = users.id) oidc FROM users ORDER BY id`).all() as any[];
+    return { out: ['id\tname\trole\tremoved\tsign-in', ...rows.map((u) => [u.id, u.name, u.role, u.removed ? 'yes' : 'no', [u.pw && 'password', u.pk && 'passkey', u.oidc && 'oidc'].filter(Boolean).join('+') || 'none'].join('\t'))].join('\n'), code: 0 };
   }
   if (!['reset', 'make-admin', 'restore'].includes(cmd) || !name || extra.length) return fail(USAGE);
   const u = db.prepare('SELECT id, role, EXISTS (SELECT 1 FROM oidc_identities WHERE user_id = users.id) oidc FROM users WHERE name = ?').get(name) as any;
