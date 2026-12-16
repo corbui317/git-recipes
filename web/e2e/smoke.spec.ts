@@ -2,7 +2,14 @@ import { expect, test } from '@playwright/test';
 
 // What the page showed, in the CI log, when a step fails.
 const seen: string[] = [];
-test.beforeEach(({ page }) => { page.on('response', (r) => seen.push(`${r.request().method()} ${r.url()} ${r.status()}`)); page.on('console', (m) => seen.push('console: ' + m.text())); page.on('framenavigated', (f) => seen.push('navigated: ' + f.url())); page.on('pageerror', (e) => seen.push('pageerror: ' + e.message)); });
+test.beforeEach(async ({ page }) => {
+  await page.exposeFunction('note', (m: string) => seen.push('page: ' + m));
+  await page.addInitScript(() => {
+    document.addEventListener('input', (e: any) => (window as any).note(`input event on ${e.target.name || e.target.placeholder} value=${JSON.stringify(e.target.value)} trusted=${e.isTrusted}`), true);
+    new MutationObserver(() => { const t: any = document.querySelector('input[name=title]'); if (t && (window as any).__last !== t.value) { (window as any).__last = t.value; (window as any).note(`title now ${JSON.stringify(t.value)}`); } }).observe(document, { subtree: true, childList: true, attributes: true });
+    setInterval(() => { const t: any = document.querySelector('input[name=title]'); if (t && (window as any).__last !== t.value) { (window as any).__last = t.value; (window as any).note(`title now ${JSON.stringify(t.value)} (poll)`); } }, 20);
+  });
+  page.on('response', (r) => seen.push(`${r.request().method()} ${r.url()} ${r.status()}`)); page.on('console', (m) => seen.push('console: ' + m.text())); page.on('framenavigated', (f) => seen.push('navigated: ' + f.url())); page.on('pageerror', (e) => seen.push('pageerror: ' + e.message)); });
 test.afterEach(async ({ page }, info) => {
   if (info.status === info.expectedStatus) return;
   const form = await page.evaluate(() => [...document.querySelectorAll('form#f input, form#f textarea')].map((e: any) => `${e.name || e.getAttribute('aria-label')}=${JSON.stringify(e.value)} ${e.validationMessage}`)).catch(() => []);
