@@ -296,7 +296,7 @@ async function cookView(id, q) {
     const draw = () => {
       const last = n >= c.steps.length;
       shell(`<div class="cook"><div class="row"><b>${esc(c.title)}</b><span class="muted">for ${c.servings}</span><button class="link" data-act="leave" style="margin-left:auto">Leave</button></div>
-        <details ${n === 0 ? 'open' : ''}><summary>Ingredients</summary>${c.ingredients.map((i) => `<label><input type="checkbox" data-tick="${i.id}" ${ticked.has(i.id) ? 'checked' : ''}> ${esc(amount(i))} ${esc(i.item)}</label>`).join('')}</details>
+        <details ${n === 0 ? 'open' : ''}><summary>Ingredients</summary>${c.ingredients.map((i) => `<label><input type="checkbox" data-tick="${esc(i.id)}" ${ticked.has(i.id) ? 'checked' : ''}> ${esc(amount(i))} ${esc(i.item)}</label>`).join('')}</details>
         ${last ? `<h2>All done!</h2><form id="lf" class="stack"><input type="date" name="date" value="${today()}"><input name="note" placeholder="Add to the Cook log: how did it go?"><button class="primary">Add to Cook log</button></form>`
           : `<p class="muted">Step ${n + 1} of ${c.steps.length}</p><div class="stepText">${esc(c.steps[n].text)}</div>`}
         <div class="row"><button data-act="prev" ${n === 0 ? 'disabled' : ''}>← Back</button><button class="primary" data-act="next">${last ? 'Finish' : n === c.steps.length - 1 ? 'Done' : 'Next →'}</button></div><div id="msg" class="err"></div></div>`);
@@ -395,10 +395,10 @@ function importView() {
 // ---- editor: Ingredients and Steps as rows with ids that stay with the row ----
 // not crypto.randomUUID: browsers only offer it on HTTPS or localhost, and the app is often served over plain http at home
 const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
-const ingRow = (i = {}) => `<div class="ed" draggable="true" data-id="${i.id || newId()}"><input class="amt" placeholder="200 or a pinch" aria-label="Amount" value="${esc(i.qty ?? i.text ?? '')}">
+const ingRow = (i = {}) => `<div class="ed" draggable="true" data-id="${esc(i.id || newId())}"><input class="amt" placeholder="200 or a pinch" aria-label="Amount" value="${esc(i.qty ?? i.text ?? '')}">
   <input class="unit" placeholder="unit" aria-label="Unit" value="${esc(i.unit ?? '')}"><input class="item" placeholder="item" aria-label="Item" value="${esc(i.item ?? '')}">
   <span><button type="button" data-act="up" aria-label="Move up">▲</button><button type="button" data-act="down" aria-label="Move down">▼</button><button type="button" data-act="x" aria-label="Remove">✕</button></span></div>`;
-const stepRow = (s = {}) => `<div class="ed step" draggable="true" data-id="${s.id || newId()}"><textarea rows="2" aria-label="Step">${esc(s.text ?? '')}</textarea>
+const stepRow = (s = {}) => `<div class="ed step" draggable="true" data-id="${esc(s.id || newId())}"><textarea rows="2" aria-label="Step">${esc(s.text ?? '')}</textarea>
   <span><button type="button" data-act="up" aria-label="Move up">▲</button><button type="button" data-act="down" aria-label="Move down">▼</button><button type="button" data-act="x" aria-label="Remove">✕</button></span></div>`;
 
 async function editView(id, q, loaded, draft) {

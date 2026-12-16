@@ -29,7 +29,8 @@ export function normalize(c: any): Content {
   const ids = new Set<string>();
   // Ids are the identity Comparison and Merge key on, so each must be a unique string.
   const idOf = (x: any) => {
-    if (x.id != null && (typeof x.id !== 'string' || ids.has(x.id))) throw bad('ingredient and step ids must be unique strings');
+    // Ids end up in HTML attributes, so only plain characters are allowed.
+    if (x.id != null && (typeof x.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(x.id) || ids.has(x.id))) throw bad('ingredient and step ids must be unique strings of letters, digits, - or _');
     const id: string = x.id ?? randomUUID().slice(0, 8);
     ids.add(id);
     return id;
