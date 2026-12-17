@@ -211,8 +211,8 @@ paths:
         - { name: limit, in: query, description: "1 to 200, default 50.", schema: { type: integer } }
         - { name: type, in: query, schema: { type: string, enum: [signin, account, admin, token] } }
         - { name: cook, in: query, description: "User id, as actor or target.", schema: { type: integer } }
-        - { name: from, in: query, description: "YYYY-MM-DD, inclusive (UTC).", schema: { type: string } }
-        - { name: to, in: query, description: "YYYY-MM-DD, inclusive (UTC).", schema: { type: string } }
+        - { name: from, in: query, description: "YYYY-MM-DD (from the start of that UTC day) or an ISO time.", schema: { type: string } }
+        - { name: to, in: query, description: "YYYY-MM-DD (through the end of that UTC day) or an ISO time (exclusive).", schema: { type: string } }
         - { name: q, in: query, description: "Text search, at most 100 characters.", schema: { type: string } }
       responses:
         '200': { description: OK }

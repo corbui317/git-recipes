@@ -7,7 +7,9 @@ type Ev = { id: number; at: string; kind: string; label: string; ip?: string; de
 type Res = { enabled: boolean; events: Ev[]; next: number | null; total: number };
 type Cook = { id: number; name: string };
 const TYPES = [['', 'All'], ['signin', 'Sign-ins'], ['account', 'Account changes'], ['admin', 'Admin actions'], ['token', 'Token use']];
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+// Local YYYY-MM-DD for the date inputs, and the ISO time of that local midnight (plus `add` days) for the api.
+const local = (d: Date) => d.toLocaleDateString('en-CA');
+const midnight = (day: string, add = 0) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d + add).toISOString(); };
 const QUICK: [string, number | null][] = [['Today', 0], ['7 days', 7], ['30 days', 30], ['All', null]];
 const bad = (k: string) => /\.(fail|locked|refused)$/.test(k);
 const dayOf = (at: string) => {
@@ -25,7 +27,7 @@ export function Log() {
   const [n, setN] = useState(0);
   useEffect(() => { const t = setTimeout(() => setDq(q), 250); return () => clearTimeout(t); }, [q]);
 
-  const url = useCallback((before?: number) => '/audit?' + new URLSearchParams({ limit: '50', ...(before ? { before: String(before) } : {}), ...(type ? { type } : {}), ...(cook ? { cook } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(dq ? { q: dq } : {}) }), [type, cook, from, to, dq]);
+  const url = useCallback((before?: number) => '/audit?' + new URLSearchParams({ limit: '50', ...(before ? { before: String(before) } : {}), ...(type ? { type } : {}), ...(cook ? { cook } : {}), ...(from ? { from: midnight(from) } : {}), ...(to ? { to: midnight(to, 1) } : {}), ...(dq ? { q: dq } : {}) }), [type, cook, from, to, dq]);
   // Any filter change restarts from the newest entry.
   useEffect(() => {
     const g = ++gen.current; loading.current = false;
@@ -36,7 +38,7 @@ export function Log() {
     loading.current = true; const g = gen.current, before = res.next;
     api<Res>('GET', url(before)).then((r) => { if (g === gen.current) { setRes({ ...res, next: r.next }); setEvents((old) => [...old, ...r.events.filter((e) => !old.some((o) => o.id === e.id))]); } loading.current = false; }, () => { loading.current = false; });
   };
-  const pick = (name: string, days: number | null) => { setQuick(name); setTo(''); setFrom(days === null ? '' : iso(new Date(Date.now() - days * 86_400_000))); };
+  const pick = (name: string, days: number | null) => { setQuick(name); setTo(''); setFrom(days === null ? '' : local(new Date(Date.now() - days * 86_400_000))); };
 
   if (res && !res.enabled) return <Page title="Activity log" msg={msg}><p className="muted">The activity log is turned off (AUDIT_LOG=0).</p></Page>;
   let last = '';
@@ -55,7 +57,7 @@ export function Log() {
     <div className="logbox" tabIndex={-1} onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) more(); }}>
       {events.map((e) => { const d = dayOf(e.at), head = d !== last; last = d; const shown = open === e.id; return <div key={e.id}>
         {head && <h4>{d}</h4>}
-        <div className={'ev' + (bad(e.kind) ? ' bad' : '')} role="button" tabIndex={0} aria-expanded={shown} onClick={() => setOpen(shown ? null : e.id)} onKeyDown={(k) => { if (k.key === 'Enter') setOpen(shown ? null : e.id); }}>
+        <div className={'ev' + (bad(e.kind) ? ' bad' : '')} role="button" tabIndex={0} aria-expanded={shown} onClick={() => setOpen(shown ? null : e.id)} onKeyDown={(k) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); setOpen(shown ? null : e.id); } }}>
           <span className="muted">{new Date(e.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
           <span>{e.label}{e.actor || e.target ? <span className="muted"> · {e.actor || '—'}{e.target ? ' → ' + e.target : ''}</span> : null}</span>
           {shown && <span className="more">{e.ip || 'no IP'} · {e.kind}{e.detail ? ' · ' + JSON.stringify(e.detail) : ''}</span>}

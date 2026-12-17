@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { KINDS } from '../src/auditKinds.ts';
+import { KINDS, labelOf } from '../src/auditKinds.ts';
 import { adminClient, cookClient } from './helpers.ts';
 
 const seed = (t: any, rows: [string, string, string?, string?][]) => {
@@ -16,6 +16,7 @@ test('every audit kind recorded in src/ has a label', () => {
   for (const f of readdirSync('src')) for (const m of readFileSync('src/' + f, 'utf8').matchAll(/'((?:auth|admin|token|owner)\.[a-z.]+)'/g)) found.add(m[1]);
   const missing = [...found].filter((k) => !KINDS[k]);
   assert.deepEqual(missing, []);
+  assert.equal(labelOf('made.up.kind'), 'made.up.kind');
 });
 
 test('paging with before/next returns every entry once, newest first', async () => {
@@ -45,7 +46,8 @@ test('type, cook, from/to and q filters work alone and together; total matches',
   ]);
   // The seed is older than 90 days; the next write prunes, so insert after a write and query without it.
   const get = async (qs: string) => (await admin.get('/api/audit?limit=200&' + qs)).body;
-  assert.ok((await get('type=admin')).events.every((e: any) => e.type === 'admin'));
+  const adm = await get('type=admin');
+  assert.ok(adm.total > 0 && adm.events.every((e: any) => e.type === 'admin'));
   const b = await get(`cook=${bob.id}`);
   assert.ok(b.events.length > 0 && b.events.every((e: any) => e.actorId === bob.id || e.targetId === bob.id));
   assert.equal(b.total, b.events.length);
@@ -54,8 +56,12 @@ test('type, cook, from/to and q filters work alone and together; total matches',
   assert.equal((await get('q=bob')).events.length > 0, true);
   assert.equal((await admin.get('/api/audit?q=' + 'x'.repeat(101))).status, 400);
   assert.equal((await admin.get('/api/audit?type=nope')).status, 400);
-  const day = await get('from=2020-06-01&to=2020-06-02&type=token');
-  assert.ok(day.events.every((e: any) => e.at.startsWith('2020-06-0')));
+  assert.deepEqual((await get('from=2020-06-01&to=2020-06-02&type=token')).events.map((e: any) => e.kind), ['token.write']);
+  assert.equal((await get('from=2020-06-02&to=2020-06-02')).total, 1);
+  // An ISO time bounds exactly (the page sends the viewer's local midnight); `to` is exclusive.
+  assert.equal((await get('from=2020-06-02T23:00:00.000Z&to=2020-06-03T00:00:00.000Z')).total, 1);
+  for (const bad of ['to=2020-13-45', 'from=yesterday', 'cook=abc', 'before=1.5', 'limit=-1'])
+    assert.equal((await admin.get('/api/audit?' + bad)).status, 400, bad);
 });
 
 test('Cooks get 403 on the log', async () => {
