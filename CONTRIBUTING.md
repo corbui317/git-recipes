@@ -11,8 +11,8 @@
 
 ```sh
 npm ci && npm run typecheck && npm test        # api
-cd web && npm ci && npm run build && npm test  # web (build runs strict tsc)
-cd mcp && npm ci && npm run typecheck && npm test
+(cd web && npm ci && npm run build && npm test)  # web (build runs strict tsc)
+(cd mcp && npm ci && npm run typecheck && npm test)
 ```
 
 Actions in workflows must be pinned to a commit SHA with the version in a comment. Dependabot keeps them current.

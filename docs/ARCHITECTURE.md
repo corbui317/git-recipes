@@ -11,7 +11,7 @@ flowchart LR
   W -->|/api| A[api: node:http + SQLite]
   W -->|/mcp| M[mcp: Streamable HTTP]
   M -->|/api/token/*| A
-  S[Claude Desktop, stdio] -->|grt_ token| A
+  S[Claude Desktop, stdio] -->|grt_ token| W
   A --- D[(data volume: SQLite, secret, covers)]
 ```
 
@@ -21,12 +21,12 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  R[Request] --> O{Write?}
-  O -- yes --> CS[Origin check]
-  O -- no --> RT
-  CS --> RT[Route table]
+  R[Request] --> RT[Route table]
   RT --> AU{Credential}
-  AU -- session cookie --> SV[Check HMAC and session_version]
+  AU -- session cookie --> O{Write?}
+  O -- yes --> CS[Origin check]
+  O -- no --> SV
+  CS --> SV[Check HMAC and session_version]
   AU -- grt_ token on /api/token/* --> TK[Hash lookup, expiry, scope]
   SV --> H[Handler]
   TK --> H
@@ -43,7 +43,7 @@ flowchart LR
   V1[Version 1] --> V2[Version 2] --> V3[Version 3]
   V2 --> B1[Branch version]
   V3 -. Fork .-> F[Forked Recipe]
-  F -. Pull .-> V3
+  V3 -. Pull .-> F
 ```
 
 Each Recipe's pointer moves to its newest Version. Fork, merge, pull and restore add Versions and never rewrite earlier ones.

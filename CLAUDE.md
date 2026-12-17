@@ -55,4 +55,4 @@ All commits, PRs, comments and other GitHub activity in this repo are made as `c
 
 ## Where things are written down
 
-Security model: `SECURITY.md`. Design and diagrams: `docs/ARCHITECTURE.md`. Decisions: `docs/adr/`. Terms: `GLOSSARY.md`. Contributor rules: `CONTRIBUTING.md`. Workflow actions must be pinned to a commit SHA; run `npm run typecheck` (api, `mcp/`) and `npm run build` (`web/`) before pushing.
+Security model: `SECURITY.md`. Design and diagrams: `docs/ARCHITECTURE.md`. Decisions: `docs/adr/`. Terms: `GLOSSARY.md`. Contributor rules: `CONTRIBUTING.md`. Workflow actions must be pinned to a commit SHA. The checks to run before pushing are in `CONTRIBUTING.md`.
