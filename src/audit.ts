@@ -1,7 +1,9 @@
 // The activity log: who did what, never what they typed. Emails are masked and tokens never appear.
 import type { DatabaseSync } from 'node:sqlite';
 import { requireAdmin } from './auth.ts';
+import { HttpError } from './http.ts';
 import type { Route } from './app.ts';
+import { AUDIT_TYPES, KINDS, labelOf, type AuditType } from './auditKinds.ts';
 
 export const maskEmail = (e: string) => e.replace(/^(.).*@(.).*$/, '$1…@$2…');
 
@@ -17,13 +19,32 @@ export function record(db: DatabaseSync, env: Record<string, string | undefined>
 export const auditRoutes: Route[] = [
   ['GET', /^\/api\/audit$/, (c) => {
     requireAdmin(c);
-    const limit = Math.min(Math.max(Number(c.url.searchParams.get('limit')) || 200, 1), 1000);
-    return {
-      enabled: c.env.AUDIT_LOG !== '0',
-      events: (c.db.prepare(`SELECT a.id, a.at, a.kind, a.ip, a.detail, a.actor_id actorId, u.name actor, a.target_id targetId, t.name target
-        FROM audit a LEFT JOIN users u ON u.id = a.actor_id LEFT JOIN users t ON t.id = a.target_id ORDER BY a.id DESC LIMIT ?`).all(limit) as any[])
-        .map((e) => ({ ...e, detail: e.detail ? JSON.parse(e.detail) : null })),
-    };
+    const p = c.url.searchParams, num = (k: string) => { const v = p.get(k); return v === null || v === '' ? null : Number(v); };
+    const limit = Math.min(Math.max(Math.floor(num('limit') || 50), 1), 200), before = num('before'), cook = num('cook');
+    const type = p.get('type'), q = (p.get('q') ?? '').trim(), from = p.get('from'), to = p.get('to');
+    if (q.length > 100) throw new HttpError(400, 'Search is at most 100 characters');
+    if (type && !AUDIT_TYPES.includes(type as AuditType)) throw new HttpError(400, 'Unknown type');
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    if ((from && !day.test(from)) || (to && !day.test(to))) throw new HttpError(400, 'Dates are YYYY-MM-DD');
+    const where: string[] = [], args: (string | number)[] = [];
+    if (type) { const ks = Object.keys(KINDS).filter((k) => KINDS[k][1] === type); where.push(`a.kind IN (${ks.map(() => '?').join(',')})`); args.push(...ks); }
+    if (cook !== null) { where.push('(a.actor_id = ? OR a.target_id = ?)'); args.push(cook, cook); }
+    if (from) { where.push('a.at >= ?'); args.push(from + 'T00:00:00.000Z'); }
+    if (to) { where.push('a.at < ?'); args.push(new Date(Date.parse(to + 'T00:00:00.000Z') + 86_400_000).toISOString()); }
+    if (q) {
+      const like = '%' + q.toLowerCase().replace(/[\\%_]/g, '\\$&') + '%';
+      const ks = Object.keys(KINDS).filter((k) => KINDS[k][0].toLowerCase().includes(q.toLowerCase()));
+      where.push(`(${['u.name', 't.name', 'a.ip', 'a.kind', 'a.detail'].map((f) => `lower(${f}) LIKE ? ESCAPE '\\'`).join(' OR ')}${ks.length ? ` OR a.kind IN (${ks.map(() => '?').join(',')})` : ''})`);
+      args.push(like, like, like, like, like, ...ks);
+    }
+    const from_ = 'FROM audit a LEFT JOIN users u ON u.id = a.actor_id LEFT JOIN users t ON t.id = a.target_id';
+    const w = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const total = Number((c.db.prepare(`SELECT COUNT(*) n ${from_}${w}`).get(...args) as any).n);
+    const page = before === null ? w : (w ? w + ' AND' : ' WHERE') + ' a.id < ?';
+    const rows = c.db.prepare(`SELECT a.id, a.at, a.kind, a.ip, a.detail, a.actor_id actorId, u.name actor, a.target_id targetId, t.name target ${from_}${page} ORDER BY a.id DESC LIMIT ?`)
+      .all(...args, ...(before === null ? [] : [before]), limit + 1) as any[];
+    const events = rows.slice(0, limit).map((e) => ({ ...e, label: labelOf(e.kind), type: KINDS[e.kind]?.[1] ?? null, detail: e.detail ? JSON.parse(e.detail) : null }));
+    return { enabled: c.env.AUDIT_LOG !== '0', events, next: rows.length > limit ? events[events.length - 1].id : null, total };
   }],
   // Ids keep counting after a clear (AUTOINCREMENT), and the clear is itself the first new entry, so a gap always shows.
   ['DELETE', /^\/api\/audit$/, (c) => {

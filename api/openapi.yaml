@@ -203,9 +203,17 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /api/audit:
     get:
-      summary: "Admin: the activity log."
+      summary: "Admin: the activity log, newest first. Returns events, next (pass as before) and total."
       tags: [Cook]
       security: [{ session: [] }]
+      parameters:
+        - { name: before, in: query, description: "Audit id; returns older entries.", schema: { type: integer } }
+        - { name: limit, in: query, description: "1 to 200, default 50.", schema: { type: integer } }
+        - { name: type, in: query, schema: { type: string, enum: [signin, account, admin, token] } }
+        - { name: cook, in: query, description: "User id, as actor or target.", schema: { type: integer } }
+        - { name: from, in: query, description: "YYYY-MM-DD, inclusive (UTC).", schema: { type: string } }
+        - { name: to, in: query, description: "YYYY-MM-DD, inclusive (UTC).", schema: { type: string } }
+        - { name: q, in: query, description: "Text search, at most 100 characters.", schema: { type: string } }
       responses:
         '200': { description: OK }
         default: { $ref: '#/components/responses/Error' }
