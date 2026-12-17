@@ -52,3 +52,7 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 ## GitHub attribution
 
 All commits, PRs, comments and other GitHub activity in this repo are made as `corbui317`. Never add Claude as an author or co-author: no `Co-Authored-By: Claude` or `Claude-Session` trailers in commits, and no "Generated with Claude Code" or Claude attribution lines in PR bodies or comments.
+
+## Where things are written down
+
+Security model: `SECURITY.md`. Design and diagrams: `docs/ARCHITECTURE.md`. Decisions: `docs/adr/`. Terms: `GLOSSARY.md`. Contributor rules: `CONTRIBUTING.md`. Workflow actions must be pinned to a commit SHA; run `npm run typecheck` (api, `mcp/`) and `npm run build` (`web/`) before pushing.

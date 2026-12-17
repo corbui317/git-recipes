@@ -52,7 +52,7 @@ export function makeFlows() {
 const list = (db: Ctx['db'], userId: number) => (db.prepare('SELECT id, transports FROM passkeys WHERE user_id = ?').all(userId) as any[])
   .map((p) => ({ id: p.id, transports: p.transports ? JSON.parse(p.transports) : undefined }));
 
-async function regOptions(c: Ctx, userId: number, userName: string, userID: Uint8Array) {
+async function regOptions(c: Ctx, userId: number, userName: string, userID: Uint8Array<ArrayBuffer>) {
   return generateRegistrationOptions({
     rpName: 'Git Recipes', rpID: rpFor(c).id, userName, userID, excludeCredentials: list(c.db, userId),
     authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },

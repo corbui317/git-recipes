@@ -27,7 +27,7 @@ export class Client {
     try { json = JSON.parse(text); } catch {}
     return { status: res.status, body: json, headers: res.headers };
   }
-  async putImage(path: string, bytes: Uint8Array, type = 'image/jpeg') {
+  async putImage(path: string, bytes: Uint8Array<ArrayBuffer>, type = 'image/jpeg') {
     const res = await this.app.fetch(new Request('http://test' + path, { method: 'PUT', headers: { cookie: this.cookie, 'content-type': type, 'sec-fetch-site': 'same-origin' }, body: bytes }));
     return { status: res.status };
   }
