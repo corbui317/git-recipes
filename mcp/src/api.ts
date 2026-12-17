@@ -8,14 +8,14 @@ export class ApiError extends Error {
 
 export type Api = (method: string, path: string, body?: unknown) => Promise<any>;
 
-export function makeApi(baseUrl: string, token: string, send: Send = fetch): Api {
+export function makeApi(baseUrl: string, token: string, send: Send = fetch, clientIp?: string): Api {
   const base = baseUrl.replace(/\/+$/, '');
   return async (method, path, body) => {
     let res: Response;
     try {
       res = await send(new Request(`${base}/api/token${path}`, {
         method,
-        headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        headers: { authorization: `Bearer ${token}`, ...(clientIp ? { 'x-forwarded-for': clientIp } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
       }));
     } catch (e: any) {

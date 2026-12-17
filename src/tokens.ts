@@ -87,8 +87,10 @@ export function findToken(db: DatabaseSync, bearer: string | null): TokenUser | 
   return { user: { id: t.uid, name: t.uname, role: 'cook' }, token: { id: t.id, name: t.name, scopes: JSON.parse(t.scopes) } };
 }
 
-// The matching entry that the token's scopes satisfy, or undefined (and `need` is the first matching entry, for the error message).
+// The matching entry that the token's scopes satisfy, or undefined (and `need` is the entry to name in the error).
+// An entry with a `when` is the more specific rule for that request, so it replaces the plain one: ?favourites=1 needs Favourites, not Recipes alone.
 export function allowed(who: TokenUser, method: string, path: string, url: URL) {
   const hits = TOKEN_ALLOW.filter((a) => a[0] === method && a[1].test(path) && (!a[4]?.when || a[4].when(url)));
-  return { need: hits[0], entry: hits.find((a) => !a[2] || RANK[who.token.scopes[a[2]]] >= RANK[a[3]]) };
+  const specific = hits.filter((a) => a[4]?.when), rules = specific.length ? specific : hits;
+  return { need: rules[0], entry: rules.find((a) => !a[2] || RANK[who.token.scopes[a[2]]] >= RANK[a[3]]) };
 }

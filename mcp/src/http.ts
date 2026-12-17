@@ -17,7 +17,8 @@ export function makeHandler(opts: { apiUrl: string; publicUrl?: string; send?: S
     if (req.method !== 'POST') return json(405, 'POST only', { allow: 'POST' }); // stateless: no SSE stream, no session to delete
     const m = /^Bearer (grt_[0-9a-f]{64})$/.exec(req.headers.get('authorization') ?? '');
     if (!m) return json(401, 'send your grt_ token as Authorization: Bearer', { 'www-authenticate': 'Bearer' });
-    const api = makeApi(opts.apiUrl, m[1], opts.send);
+    // The real client, as nginx saw it: passed on so the api's activity log and throttle see the caller, not this container.
+    const api = makeApi(opts.apiUrl, m[1], opts.send, req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || undefined);
     try {
       await api('GET', '/me');
     } catch (e) {
@@ -36,8 +37,10 @@ if (import.meta.main) {
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const c of nreq) { size += c.length; if (size > 1_000_000) { nres.writeHead(413).end(); return; } chunks.push(c); }
-    const url = `http://${nreq.headers.host ?? 'mcp'}${nreq.url}`;
-    if (new URL(url).pathname !== '/mcp') { nres.writeHead(404).end(); return; }
+    // The Host header is never used: a malformed one must not be able to throw here.
+    let url: URL;
+    try { url = new URL(nreq.url ?? '/', 'http://mcp'); } catch { nres.writeHead(400).end(); return; }
+    if (url.pathname !== '/mcp') { nres.writeHead(404).end(); return; }
     const res = await handle(new Request(url, { method: nreq.method, headers: nreq.headers as Record<string, string>, body: ['GET', 'HEAD'].includes(nreq.method!) ? undefined : Buffer.concat(chunks) })).catch(() => json(500, 'server error'));
     nres.writeHead(res.status, Object.fromEntries(res.headers));
     nres.end(Buffer.from(await res.arrayBuffer()));

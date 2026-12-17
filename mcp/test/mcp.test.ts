@@ -89,6 +89,32 @@ test('a missing scope is a clear tool error, not a crash', async () => {
   assert.equal((await call('get_recipe', { recipe_id: 9999 })).error, true);
 });
 
+test('the api sees the real client address that nginx forwarded', async () => {
+  const { t, token } = await world();
+  const seen: (string | null)[] = [];
+  const send = (r: Request) => { seen.push(r.headers.get('x-forwarded-for')); return t.app.fetch(r); };
+  const handler = makeHandler({ apiUrl: 'http://test', send });
+  const res = await handler(new Request('http://x/mcp', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'x-forwarded-for': '9.9.9.9, 203.0.113.7', 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) }));
+  assert.equal(res.status, 200);
+  assert.ok(seen.length >= 1 && seen.every((x) => x === '203.0.113.7'));
+});
+
+test('a malformed Host header cannot crash the real server process', async () => {
+  const { spawn } = await import('node:child_process');
+  const { request } = await import('node:http');
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/http.ts'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: '4177', API_URL: 'http://127.0.0.1:1' } });
+  const get = (host: string) => new Promise<number>((ok, no) => {
+    const r = request({ host: '127.0.0.1', port: 4177, path: '/mcp', method: 'POST', headers: { host } }, (res) => { res.resume(); ok(res.statusCode!); });
+    r.on('error', no); r.end('{}');
+  });
+  try {
+    for (let i = 0; i < 40; i++) { try { await get('ok'); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+    for (const h of ['a%zz', 'a|b', '[::1']) assert.equal(await get(h), 401);
+    assert.equal(await get('ok'), 401); // still up, and answering
+    assert.equal(child.exitCode, null);
+  } finally { child.kill(); }
+});
+
 test('the http server is stateless, checks the token on every call and refuses foreign origins', async () => {
   const { t, admin, token, send } = await world();
   const handler = makeHandler({ apiUrl: 'http://test', publicUrl: 'https://cook.example.ts.net', send });

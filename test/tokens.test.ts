@@ -88,6 +88,13 @@ test('a favourites-only token lists only favourites', async () => {
   assert.equal((await call(t.app, token, 'GET', '/api/token/recipes?favourites=1')).status, 200);
 });
 
+test('a recipes-only token cannot read the favourites list', async () => {
+  const { t, admin } = await world();
+  const { body: { token } } = await admin.post('/api/tokens', { name: 'rec', scopes: { recipes: 'see' } });
+  assert.equal((await call(t.app, token, 'GET', '/api/token/recipes')).status, 200);
+  assert.equal((await call(t.app, token, 'GET', '/api/token/recipes?favourites=1')).status, 403);
+});
+
 test('a token stops working on revoke, expiry, sign out everywhere, a password change, and removal', async () => {
   const w = await world();
   const ok = (tok: string) => call(w.t.app, tok, 'GET', '/api/token/me').then((r) => r.status);
