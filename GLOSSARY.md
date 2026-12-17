@@ -130,3 +130,18 @@ _Avoid_: Image, thumbnail, picture
 
 **Reset link**:
 A one-time, one-hour link that lets a **Cook** set a new password; made by the server owner on the command line or by an **Admin** on Settings.
+
+## Signing in
+
+**Passkey**:
+A phone or computer credential (WebAuthn) a **Cook** signs in with instead of typing a password. A **Cook** can have up to 20.
+_Avoid_: Security key, biometric login
+
+**Device code**:
+A one-time code from **Settings** that lasts 10 minutes and lets a new device register one **Passkey**. It never signs anyone in by itself.
+_Avoid_: Pairing code, magic link
+
+**API token**:
+A named `grt_` secret a **Cook** makes on **Settings** so a script or Claude can reach their data, with See or Change access to each of Recipes, Cook log, Shopping list and Favourites. Shown once; it never works as a session.
+_Avoid_: API key, personal access token
+

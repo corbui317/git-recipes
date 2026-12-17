@@ -25,7 +25,7 @@ export class Authenticator {
   private clientData(type: string, challenge: string) { return Buffer.from(JSON.stringify({ type, challenge, origin: this.origin, crossOrigin: false })); }
   private authData(flags: number, attested = false) {
     const count = Buffer.alloc(4); count.writeUInt32BE(this.counter);
-    const parts = [sha(this.rpId), Buffer.from([flags]), count];
+    const parts: Uint8Array[] = [sha(this.rpId), Buffer.from([flags]), count];
     if (attested) {
       const jwk = this.keys.publicKey.export({ format: 'jwk' }) as any;
       const cose = cbor(new Map<number, any>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
