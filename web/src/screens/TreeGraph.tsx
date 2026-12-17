@@ -40,7 +40,7 @@ export function TreeGraph({ versions, lines, pulls, only, sel, onPick }: {
         const l = lines.find((q) => q.id === v.line), pull = pulls.includes(v.id), merge = v.parents.length > 1 && !pull;
         return (
           <div key={v.id} className={'vr' + (sel === v.id ? ' sel' : '')} tabIndex={0} role="button" aria-pressed={sel === v.id}
-            onClick={() => onPick(v)} onKeyDown={(e) => { if (e.key === 'Enter') onPick(v); }}>
+            onClick={() => onPick(v)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(v); } }}>
             <div className="t"><b>#{v.n}</b> {pull && '↓ '}{v.note}
               {v.line !== null && newest.get(v.line) === v.id && <span className="lane" style={{ background: colour(lane.get(v.id)!) }}>{name(v.line)}{l?.merged ? ' · merged' : ''}</span>}</div>
             <div className="m">{v.authorName} · {v.createdAt.slice(0, 10)} · {name(v.line)}{merge ? ' · merge' : ''}{pull ? ' · came in from the Original' : ''}</div>

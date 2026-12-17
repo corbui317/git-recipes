@@ -138,7 +138,7 @@ main.login { max-width: none; min-height: 100vh; min-height: 100dvh; display: gr
 .ev .more { grid-column: 2; font-size: .85rem; color: var(--muted); } .logbox .end { padding: .8rem 1rem; text-align: center; color: var(--muted); font-size: .9rem; margin: 0; }
 
 /* History tree: Branch lane colours are neutral on purpose */
-:root { --l1: #8a6f5a; --l2: #5f6f94; --l3: #a07a2c; }
+:root { --l1: #8a6f5a; --l2: #5f6f94; --l3: #8a6620; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --l1: #c4a68e; --l2: #9fb0d6; --l3: #d8b065; } }
 :root[data-theme=dark] { --l1: #c4a68e; --l2: #9fb0d6; --l3: #d8b065; }
 .tree { display: grid; grid-template-columns: auto minmax(0, 1fr); } .tree svg { display: block; } .rows { display: flex; flex-direction: column; }

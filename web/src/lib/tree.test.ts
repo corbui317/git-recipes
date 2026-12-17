@@ -24,3 +24,12 @@ test('a parent outside the loaded page runs to the bottom, and a Pull draws no s
   const m = layoutTree([v(9, null, [8, 7])]);
   expect(m.edges.map((e) => [e.to, e.second])).toEqual([[null, false], [null, true]]);
 });
+
+test('a line whose parent is on an older page keeps its lane down to the bottom', () => {
+  // 8 (Branch 8, off-page parent) merges at 9; 10 (Branch 7, off-page parent) must not reuse 8's lane.
+  const t = layoutTree([v(10, 7, [3]), v(9, null, [1, 8]), v(8, 8, [2])]);
+  expect(t.lane.get(8)).not.toBe(t.lane.get(10));
+  // A merge whose Branch is all on older pages gets its own lane for the second edge.
+  const m = layoutTree([v(10, null, [1, 4]), v(9, 8, [5])]);
+  expect(m.edges.find((e) => e.from === 10 && e.second)!.toLane).not.toBe(m.lane.get(9));
+});
