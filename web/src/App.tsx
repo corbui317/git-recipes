@@ -9,6 +9,14 @@ import { Recipe } from './screens/Recipe';
 import { Cook } from './screens/Cook';
 import { Shopping } from './screens/Shopping';
 import { Settings } from './screens/Settings';
+import { Profile } from './screens/settings/Profile';
+import { Appearance } from './screens/settings/Appearance';
+import { Security } from './screens/settings/Security';
+import { Tokens } from './screens/settings/Tokens';
+import { Cooks } from './screens/settings/Cooks';
+import { SignIn } from './screens/settings/SignIn';
+import { Categories } from './screens/settings/Categories';
+import { Log } from './screens/settings/Log';
 import { Import } from './screens/Import';
 import { Edit } from './screens/Edit';
 
@@ -28,7 +36,10 @@ export function App() {
             <Route path="/new" element={<Edit />} />
             <Route path="/import" element={<Import />} />
             <Route path="/shopping" element={<Shopping />} />
-            <Route path="/settings" element={<Settings />} />
+            <Route path="/settings" element={<Settings />}>
+              <Route path="profile" element={<Profile />} /><Route path="appearance" element={<Appearance />} /><Route path="security" element={<Security />} /><Route path="tokens" element={<Tokens />} />
+              <Route path="cooks" element={<Cooks />} /><Route path="signin" element={<SignIn />} /><Route path="categories" element={<Categories />} /><Route path="log" element={<Log />} />
+            </Route>
             <Route path="*" element={<List />} />
           </Routes>
         </Shell>
