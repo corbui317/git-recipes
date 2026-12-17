@@ -85,3 +85,18 @@ export const branchBase = (db: DatabaseSync, branchId: number) =>
 // How many Main line Versions came after the given one (Fork info).
 export const countMainAfter = (db: DatabaseSync, recipeId: number, versionId: number) =>
   (db.prepare('SELECT COUNT(*) n FROM versions WHERE recipe_id = ? AND branch_id IS NULL AND id > ?').get(recipeId, versionId) as any).n as number;
+
+// The newest Versions of every line, for the tree. No Content. A Pull is a Version whose second parent is another Recipe's.
+export function tree(db: DatabaseSync, recipeId: number, before: number | null, limit: number) {
+  const rows = db.prepare(`SELECT v.id, v.n, v.note, v.created_at, v.branch_id line, v.parent1, v.parent2, u.name author_name,
+      (SELECT recipe_id FROM versions p WHERE p.id = v.parent2) p2recipe
+    FROM versions v JOIN users u ON u.id = v.author_id WHERE v.recipe_id = ? AND v.id < ? ORDER BY v.id DESC LIMIT ?`)
+    .all(recipeId, before ?? Number.MAX_SAFE_INTEGER, limit + 1) as any[];
+  const page = rows.slice(0, limit);
+  return {
+    versions: page.map((v) => ({ id: v.id, n: v.n, note: v.note, authorName: v.author_name, createdAt: v.created_at, line: v.line, parents: [v.parent1, v.parent2].filter(Boolean) })),
+    lines: [{ id: null, name: 'Main line', merged: false }, ...branches(db, recipeId).map((b) => ({ id: b.id, name: b.name, merged: !!b.merged }))],
+    next: rows.length > limit ? page[page.length - 1].id : null,
+    pulls: page.filter((v) => v.p2recipe != null && v.p2recipe !== recipeId).map((v) => v.id),
+  };
+}

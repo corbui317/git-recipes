@@ -275,6 +275,18 @@ paths:
       responses:
         '200': { description: OK }
         default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/tree:
+    parameters:
+      - { name: id1, in: path, required: true, schema: { type: integer } }
+      - { name: before, in: query, schema: { type: integer } }
+      - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 50 } }
+    get:
+      summary: "The newest Versions of every line with their parents, for the history tree."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: "versions, lines, next (cursor or null), pulls" }
+        default: { $ref: '#/components/responses/Error' }
   /api/recipes/{id1}/versions/{id2}:
     parameters:
       - { name: id1, in: path, required: true, schema: { type: integer } }
@@ -675,6 +687,19 @@ paths:
       x-token-scope: [recipes:see]
       responses:
         '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/token/recipes/{id1}/tree:
+    parameters:
+      - { name: id1, in: path, required: true, schema: { type: integer } }
+      - { name: before, in: query, schema: { type: integer } }
+      - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 50 } }
+    get:
+      summary: "The newest Versions of every line with their parents, for the history tree."
+      tags: [Token]
+      security: [{ bearer: [] }]
+      x-token-scope: [recipes:see]
+      responses:
+        '200': { description: "versions, lines, next (cursor or null), pulls" }
         default: { $ref: '#/components/responses/Error' }
   /api/token/recipes/{id1}/versions/{id2}:
     parameters:

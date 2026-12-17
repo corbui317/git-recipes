@@ -165,6 +165,11 @@ export const recipeRoutes: Route[] = [
     const r = loadRecipe(c, c.params[0]);
     return history.list(c.db, r.id, history.line(c.db, r.id, c.url.searchParams.get('branch'))).map((v) => versionOut(v, false));
   }],
+  ['GET', /^\/api\/recipes\/(\d+)\/tree$/, (c) => {
+    const r = loadRecipe(c, c.params[0]), p = c.url.searchParams;
+    const num = (k: string) => { const v = p.get(k); if (!v) return null; if (!/^\d+$/.test(v)) throw bad(`${k} must be a whole number`); return Number(v); };
+    return history.tree(c.db, r.id, num('before'), Math.min(Math.max(num('limit') ?? 50, 1), 50));
+  }],
   ['GET', /^\/api\/recipes\/(\d+)\/versions\/(\d+)$/, (c) => {
     const r = loadRecipe(c, c.params[0]);
     const v = history.get(c.db, r.id, c.params[1]);

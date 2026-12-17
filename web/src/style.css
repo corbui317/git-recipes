@@ -136,3 +136,15 @@ main.login { max-width: none; min-height: 100vh; min-height: 100dvh; display: gr
 .logbox h4 { position: sticky; top: 0; z-index: 1; margin: 0; padding: .45rem 1rem; background: var(--soft); font-size: .85rem; font-weight: 600; }
 .ev { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .2rem .8rem; padding: .55rem 1rem; border-top: 1px solid var(--ring); cursor: pointer; overflow-wrap: anywhere; } .ev.bad { color: var(--accent); }
 .ev .more { grid-column: 2; font-size: .85rem; color: var(--muted); } .logbox .end { padding: .8rem 1rem; text-align: center; color: var(--muted); font-size: .9rem; margin: 0; }
+
+/* History tree: Branch lane colours are neutral on purpose */
+:root { --l1: #8a6f5a; --l2: #5f6f94; --l3: #a07a2c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --l1: #c4a68e; --l2: #9fb0d6; --l3: #d8b065; } }
+:root[data-theme=dark] { --l1: #c4a68e; --l2: #9fb0d6; --l3: #d8b065; }
+.tree { display: grid; grid-template-columns: auto minmax(0, 1fr); } .tree svg { display: block; } .rows { display: flex; flex-direction: column; }
+.vr { height: 58px; display: flex; flex-direction: column; justify-content: center; padding: 0 .8rem; border-radius: 12px; cursor: pointer; } .vr:hover, .vr.sel { background: var(--soft); }
+.vr .t, .vr .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vr .t b { font-variant-numeric: tabular-nums; } .vr .m { font-size: .85rem; color: var(--muted); }
+.lane { font-size: .75rem; border-radius: 999px; padding: 0 .5rem; margin-left: .3rem; color: var(--paper); vertical-align: 1px; }
+.detail { position: sticky; bottom: 1rem; margin-top: 1rem; border-radius: 20px; background: var(--paper); box-shadow: var(--shadow-up); padding: 1rem 1.2rem; animation: up 140ms var(--ease-out) both; }
+@keyframes up { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .detail { animation: none; } }
