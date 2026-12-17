@@ -12,7 +12,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Link className="brand" to="/"><img src="/favicon.svg" alt="" />Git Recipes</Link>
         <Link to="/" className={recipes ? 'on' : ''}>Recipes</Link>
         <Link to="/shopping" className={path === '/shopping' ? 'on' : ''}>Shopping list</Link>
-        <Link to="/settings" className={path === '/settings' ? 'on' : ''}>Settings</Link>
+        <Link to="/settings" className={path.startsWith('/settings') ? 'on' : ''}>Settings</Link>
         <button className="link" onClick={async () => { await api('POST', '/logout'); setMe(null); nav('/'); }}>Log out</button>
       </nav>
       <main>{children}</main>
