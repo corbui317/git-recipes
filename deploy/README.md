@@ -55,6 +55,10 @@ The app is only bound to `127.0.0.1:3000`; to also reach it on the LAN address, 
 4. Each Cook adds passkeys in Settings › Passkeys (up to 20), proving it is them with a passkey or their current password. Cooks who only use a provider (OIDC) have neither yet: an Admin makes them a reset link in Settings › Server so they can set a password, then they can add a passkey.
 5. A new phone: make a device code in Settings on a signed-in device (12 characters, good for 10 minutes and one passkey), then enter it under "Use a device code" on the new phone's sign-in page. It adds a passkey and never signs anyone in by itself.
 
+## MCP for Claude (optional)
+
+Set `COMPOSE_PROFILES=mcp` in `/opt/git-recipes/.env` and run `docker compose up -d` to start the `mcp` container behind `/mcp`. `poll.sh` then keeps its image current too. Setup and tools: `docs/MCP.md`.
+
 ## Account recovery
 
 Shell access to the server proves you own it. Run these on the server; the tool never takes a password.

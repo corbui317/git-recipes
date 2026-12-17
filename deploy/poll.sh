@@ -41,6 +41,8 @@ log "new image $remote, deploying"
 # Keep the running images so we can roll back to them.
 docker tag "$API" git-recipes-api:previous 2>/dev/null && docker tag "$WEB" git-recipes-web:previous 2>/dev/null && had_prev=1
 { docker pull -q "$API" && docker pull -q "$WEB"; } >/dev/null || { fail "pull failed"; exit 1; }
+# The opt-in MCP container (COMPOSE_PROFILES=mcp in .env) holds no data, so it only needs the newest image, with no rollback.
+grep -qs '^COMPOSE_PROFILES=.*mcp' .env && docker pull -q ghcr.io/corbui317/git-recipes-mcp:main >/dev/null
 
 # Stop the app so the SQLite copy is consistent, then back up data/.
 docker compose stop >/dev/null 2>&1
