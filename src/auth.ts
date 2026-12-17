@@ -195,6 +195,7 @@ export const authRoutes: Route[] = [
       endSessions(c.db, u.id);
     });
     c.audit('auth.reset.ok', { actor: u.id });
+    c.throttle.ok(`u:${u.id}`); // a new password lifts the pause that wrong tries with the old one left
     if (u.role !== 'admin' && !passwordLoginOn(c)) return { signedIn: false };
     startSession(c, u.id);
     return { signedIn: true, id: u.id, name: u.name, role: u.role };

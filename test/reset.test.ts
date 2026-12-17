@@ -24,6 +24,15 @@ test('a link works once and signs in, other sessions die', async () => {
   assert.equal((await t.client().post(`/api/reset/${token}`, { password: 'x-password-12' })).status, 404);
 });
 
+test('a reset lifts the account pause left by wrong tries', async () => {
+  const { t, admin, bob } = await fixture();
+  for (let i = 0; i < 6; i++) await t.client().post('/api/login', { name: 'bob', password: 'wrong-pass-xx' });
+  assert.equal((await t.client().post('/api/login', { name: 'bob', password: 'wrong-pass-xx' })).status, 429);
+  const token = tok(await admin.post(`/api/users/${bob.id}/reset`));
+  await t.client().post(`/api/reset/${token}`, { password: 'new-password-1' });
+  assert.equal((await t.client().post('/api/login', { name: 'bob', password: 'new-password-1' })).status, 200);
+});
+
 test('expired link, empty password and a new link cancelling the old one', async () => {
   const { t, admin, bob } = await fixture();
   const a = tok(await admin.post(`/api/users/${bob.id}/reset`));
