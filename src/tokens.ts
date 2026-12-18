@@ -52,7 +52,7 @@ export const TOKEN_ALLOW: Allow[] = [
   ['GET', /^\/api\/categories$/, 'recipes', 'see'],
   ['GET', /^\/api\/recipes$/, 'recipes', 'see'],
   ['GET', /^\/api\/recipes$/, 'favourites', 'see', { when: (u) => u.searchParams.get('favourites') === '1' }],
-  ...['', '\\/versions', '\\/versions\\/(\\d+)', '\\/compare', '\\/export', '\\/cover', '\\/branches\\/(\\d+)\\/merge', '\\/pull']
+  ...['', '\\/versions', '\\/tree', '\\/versions\\/(\\d+)', '\\/compare', '\\/export', '\\/cover', '\\/branches\\/(\\d+)\\/merge', '\\/pull']
     .map((p): Allow => ['GET', re(R + p), 'recipes', 'see']),
   ...['', '\\/restore', '\\/branches', '\\/branches\\/(\\d+)\\/merge', '\\/fork', '\\/pull', '\\/labels', '\\/cover']
     .map((p): Allow => [p === '' ? 'PUT' : p === '\\/labels' || p === '\\/cover' ? 'PUT' : 'POST', re(R + p), 'recipes', 'change']),

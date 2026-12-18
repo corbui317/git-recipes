@@ -252,7 +252,7 @@ test('AUDIT_LOG=0 turns the log off', async () => {
   const t = setup({}, { AUDIT_LOG: '0' });
   const a = t.client();
   await a.post('/api/signup', { name: 'amy', password: PW });
-  assert.deepEqual((await a.get('/api/audit')).body, { enabled: false, events: [] });
+  assert.deepEqual((await a.get('/api/audit')).body, { enabled: false, events: [], next: null, total: 0 });
 });
 
 // ---- headers (audit 8): the page headers are nginx's job now (web/nginx.conf); the api sets the photo headers ----

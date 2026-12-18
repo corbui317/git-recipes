@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, coverUrl } from '../lib/api';
 import { changeLabel, show, today } from '../lib/format';
@@ -6,6 +6,8 @@ import { shrink } from '../lib/photo';
 import { useLoad } from '../hooks';
 import { Msg } from '../Shell';
 import { Page } from './Recipe';
+import { TreeGraph } from './TreeGraph';
+import type { TreeLine, TreeVersion } from '../lib/tree';
 import type { Category, Change, Version, RecipeFull, Content } from '../lib/types';
 
 type Choices = Record<string, string>;
@@ -25,25 +27,51 @@ export function SideBySide({ changes, pick, choices, setChoice }: { changes: Cha
 type Props = { r: RecipeFull; id: string; reload: () => void };
 const qs = (b: unknown) => (b ? `?branch=${b}` : '');
 
+type Tree = { versions: TreeVersion[]; lines: TreeLine[]; next: number | null; pulls: number[] };
+
 export function HistoryTab({ r, id, reload }: Props) {
-  const { data: hist, error } = useLoad(() => api<Version[]>('GET', `/recipes/${id}/versions${qs(r.branch)}`), [id, r.branch, r.version.id]);
+  const [tree, setTree] = useState<Tree>();
+  const [only, setOnly] = useState('');
+  const [sel, setSel] = useState<TreeVersion>();
   const [out, setOut] = useState<{ title: string; body: React.ReactNode }>();
-  const [msg, setMsg] = useState(error);
-  if (!hist) return error ? <Msg text={error} /> : null;
+  const [msg, setMsg] = useState('');
+  const [n, setN] = useState(0);
   const guard = (fn: () => Promise<unknown>) => fn().catch((e) => setMsg(e.message));
+  useEffect(() => { guard(async () => setTree(await api<Tree>('GET', `/recipes/${id}/tree`))); }, [id, n, r.version.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!tree) return msg ? <Msg text={msg} /> : null;
+  const older = () => guard(async () => {
+    const t = await api<Tree>('GET', `/recipes/${id}/tree?before=${tree.next}`);
+    setTree({ ...t, versions: [...tree.versions, ...t.versions], pulls: [...tree.pulls, ...t.pulls] });
+  });
+  const open = sel && tree.lines.find((l) => l.id === sel.line)?.merged === false;
   return (
     <>
-      <h2>History</h2>
-      <ul>{hist.map((v) => (
-        <li key={v.id}>#{v.n} {v.note} · {v.authorName} · {v.createdAt.slice(0, 10)}{' '}
-          <button className="link" onClick={() => guard(async () => { const x = await api<Version>('GET', `/recipes/${id}/versions/${v.id}`); setOut({ title: `Version ${x.n} (read-only)`, body: <Page c={x.content} /> }); })}>open</button>{' '}
-          <button className="link" onClick={() => guard(async () => { const d = await api('GET', `/recipes/${id}/compare?from=${v.id}&to=${hist[0].id}`); setOut({ title: 'Comparison', body: <SideBySide changes={d.changes} /> }); })}>compare to latest</button>{' '}
-          {r.canEdit && <button className="link" onClick={() => guard(async () => {
-            const note = prompt('Change note', 'Restored an older version');
-            if (note) { await api('POST', `/recipes/${id}/restore`, { versionId: v.id, note, branch: r.branch || undefined }); reload(); }
-          })}>restore</button>}</li>
-      ))}</ul>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2>History</h2>
+        <label className="row">Show <select value={only} aria-label="Which lines" onChange={(e) => setOnly(e.target.value)}>
+          <option value="">All lines</option>{tree.lines.map((l) => <option key={l.id ?? ''} value={l.id ?? ''}>{l.name} only</option>)}
+        </select></label>
+      </div>
+      <p className="muted small">Newest at the top. Hollow dots are merges.</p>
+      <TreeGraph versions={tree.versions} lines={tree.lines} pulls={tree.pulls} only={only} sel={sel?.id ?? null} onPick={setSel} />
+      {tree.next !== null && <div className="row" style={{ justifyContent: 'center', marginTop: '.8rem' }}><button onClick={older}>Show older</button></div>}
       {msg && <Msg text={msg} />}
+      {sel && (
+        <div className="detail">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div><b>#{sel.n} {sel.note}</b><div className="muted small">{sel.authorName} · {sel.createdAt.slice(0, 10)}</div></div>
+            <button className="link" onClick={() => setSel(undefined)}>Close</button>
+          </div>
+          <div className="row" style={{ marginTop: '.6rem' }}>
+            <button className="primary" onClick={() => guard(async () => { const x = await api<Version>('GET', `/recipes/${id}/versions/${sel.id}`); setOut({ title: `Version ${x.n} (read-only)`, body: <Page c={x.content} /> }); })}>View this version</button>
+            <button disabled={!sel.parents.length} onClick={() => guard(async () => { const d = await api('GET', `/recipes/${id}/compare?from=${sel.parents[0]}&to=${sel.id}`); setOut({ title: 'Comparison', body: <SideBySide changes={d.changes} /> }); })}>Compare with the one before</button>
+            {r.canEdit && open && <button onClick={() => guard(async () => {
+              const note = prompt('Change note', 'Restored an older version');
+              if (note) { await api('POST', `/recipes/${id}/restore`, { versionId: sel.id, note, branch: sel.line ?? undefined }); setSel(undefined); setN(n + 1); reload(); }
+            })}>Restore</button>}
+          </div>
+        </div>
+      )}
       <div id="out">{out && <><h2>{out.title}</h2>{out.body}</>}</div>
     </>
   );
