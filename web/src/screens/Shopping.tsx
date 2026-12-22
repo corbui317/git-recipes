@@ -1,21 +1,19 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { useLoad } from '../hooks';
-import { Msg } from '../Shell';
+import { useAct, useLoad } from '../hooks';
+import { Msg, Waiting } from '../Shell';
 
 type Line = { id: number; ticked: boolean; extra?: boolean; item: string; qty?: number | null; unit?: string | null; text?: string };
 type List = { lines: Line[]; recipes: { id: number; recipeId: number; title: string; servings: number }[] };
 
 export function Shopping() {
-  const { data: s, reload } = useLoad(() => api<List>('GET', '/shopping'), []);
-  const [msg, setMsg] = useState('');
-  if (!s) return null;
-  const run = (fn: () => Promise<unknown>) => fn().then(() => { setMsg(''); reload(); }, (e) => setMsg(e.message));
+  const { data: s, error, reload } = useLoad(() => api<List>('GET', '/shopping'), []);
+  const { msg, run, form } = useAct(reload);
+  if (!s) return <Waiting error={error} />;
   return (
     <>
-      <h1>Shopping list</h1><Msg text={msg} />
-      <form id="add" className="row" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; run(() => api('POST', '/shopping/items', Object.fromEntries(new FormData(f)))).then(() => f.reset()); }}>
+      <h1>Shopping list</h1><Msg text={msg || error} />
+      <form id="add" className="row" onSubmit={form((v, f) => run(() => api('POST', '/shopping/items', v)).then((ok) => ok && f.reset()))}>
         <input name="text" placeholder="Add an item" required style={{ flex: '1 1 12rem' }} /><button>Add</button>
       </form>
       <div className="list"><ul>

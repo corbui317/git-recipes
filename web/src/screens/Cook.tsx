@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { amount, today } from '../lib/format';
-import { useLoad } from '../hooks';
-import { Msg } from '../Shell';
+import { useAct, useLoad } from '../hooks';
+import { Msg, Waiting } from '../Shell';
 import type { RecipeFull } from '../lib/types';
 
 // Cook mode: a step at a time, ticks kept only while you are in it.
@@ -11,12 +11,12 @@ export function Cook() {
   const id = useParams().id!, [q] = useSearchParams(), nav = useNavigate();
   const branch = q.get('branch');
   const bq = branch ? `branch=${branch}` : '';
-  const { data: first } = useLoad(() => api<RecipeFull>('GET', `/recipes/${id}?${bq}`), [id, bq]);
-  const [sv, setSv] = useState(q.get('servings') ?? '');
+  const { data: first, error } = useLoad(() => api<RecipeFull>('GET', `/recipes/${id}?${bq}`), [id, bq]);
+  const [sv, setSv] = useState(q.get('servings')); // null until typed in;
   const [r, setR] = useState<RecipeFull>();
   const [n, setN] = useState(0);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [msg, setMsg] = useState('');
+  const { msg, run, form } = useAct();
   const wake = useRef<WakeLockSentinel | null>(null);
 
   const keepAwake = async () => { try { wake.current = (await navigator.wakeLock?.request('screen')) ?? null; } catch { /* no wake lock here */ } };
@@ -29,18 +29,18 @@ export function Cook() {
     return () => { document.removeEventListener('visibilitychange', vis); release(); };
   }, [r]);
 
-  if (!first) return null;
-  const leave = () => { release(); nav(`/recipe/${id}?` + new URLSearchParams([...(branch ? [['branch', branch]] : []), ['servings', sv || String(first.content.servings)]])); };
+  if (!first) return <Waiting error={error} />;
+  const servings = sv ?? String(first.content.servings);
+  const leave = () => { release(); nav(`/recipe/${id}?` + new URLSearchParams([...(branch ? [['branch', branch]] : []), ['servings', servings || String(first.content.servings)]])); };
 
   if (!r) {
     return (
       <>
         <h1>{first.content.title}</h1>
-        <form id="sf" className="row cook" onSubmit={async (e) => {
-          e.preventDefault();
-          try { setR(await api('GET', `/recipes/${id}?${new URLSearchParams([...(branch ? [['branch', branch]] : []), ['servings', String(Number(sv))]])}`)); } catch (err: any) { setMsg(err.message); }
-        }}>
-          <label>How many servings? <input name="sv" id="sv" type="number" min="1" step="any" value={sv || first.content.servings} onChange={(e) => setSv(e.target.value)} /></label>
+        <form id="sf" className="row cook" onSubmit={form(() => run(async () => {
+          setR(await api('GET', `/recipes/${id}?${new URLSearchParams([...(branch ? [['branch', branch]] : []), ['servings', String(Number(servings))]])}`));
+        }))}>
+          <label>How many servings? <input name="sv" id="sv" type="number" min="1" step="any" required value={servings} onChange={(e) => setSv(e.target.value)} /></label>
           <button className="primary">Start cooking</button>
         </form>
         <Msg text={msg} />
@@ -59,11 +59,10 @@ export function Cook() {
       {last ? (
         <>
           <h2>All done!</h2>
-          <form id="lf" className="stack" onSubmit={async (e) => {
-            e.preventDefault();
-            const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-            try { if (f.note.trim()) await api('POST', `/recipes/${id}/cooklog`, { ...f, versionId: r.version.id }); leave(); } catch (err: any) { setMsg(err.message); }
-          }}>
+          <form id="lf" className="stack" onSubmit={form((f) => run(async () => {
+            if (f.note.trim()) await api('POST', `/recipes/${id}/cooklog`, { ...f, versionId: r.version.id });
+            leave();
+          }))}>
             <input type="date" name="date" defaultValue={today()} /><input name="note" placeholder="Add to the Cook log: how did it go?" /><button className="primary">Add to Cook log</button>
           </form>
         </>

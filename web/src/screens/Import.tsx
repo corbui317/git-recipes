@@ -1,21 +1,19 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useAct } from '../hooks';
 import { Msg } from '../Shell';
 
 // The draft opens in the editor and nothing is saved until the Cook saves.
 export function Import() {
   const nav = useNavigate();
-  const [msg, setMsg] = useState('');
+  const { msg, setMsg, run, form } = useAct();
   return (
     <>
       <h1>Import from a link</h1>
-      <form id="f" className="stack" onSubmit={async (e) => {
-        e.preventDefault();
-        const v = Object.fromEntries(new FormData(e.currentTarget));
+      <form id="f" className="stack" onSubmit={form((v) => {
         setMsg('Reading the page…');
-        try { nav('/new', { state: { draft: await api('POST', '/import', v) } }); } catch (err: any) { setMsg(err.message); }
-      }}>
+        return run(async () => nav('/new', { state: { draft: await api('POST', '/import', v) } }));
+      })}>
         <input name="url" type="url" placeholder="Address of a recipe page" required /><button className="primary">Import</button>
       </form>
       <Msg text={msg} />
