@@ -81,3 +81,30 @@ test('ingredient and step ids that could break out of HTML are refused', async (
   assert.equal((await admin.post('/api/recipes', { ...pancakes(), steps: [{ id: 'a b', text: 'Mix' }] })).status, 400);
   assert.equal((await admin.post('/api/recipes', { ...pancakes(), steps: [{ id: 'step_1-a', text: 'Mix' }] })).status, 201);
 });
+
+test('a save from a stale Version answers 409 with who saved in between, and can be repeated on top', async () => {
+  const { admin, t } = await adminClient();
+  const bob = await cookClient(t, admin, 'bob');
+  const { body: { id } } = await admin.post('/api/recipes', pancakes());
+  await admin.put(`/api/recipes/${id}/contributors/${bob.id}`);
+  const opened = (await admin.get('/api/recipes/' + id)).body.version.id;
+  await bob.put('/api/recipes/' + id, { content: { ...pancakes(), notes: 'bob' }, note: 'bob', baseVersionId: opened });
+
+  const mine = { content: { ...pancakes(), notes: 'admin' }, note: 'admin', baseVersionId: opened };
+  const stale = await admin.put('/api/recipes/' + id, mine);
+  assert.equal(stale.status, 409);
+  assert.match(stale.body.error, /^bob saved/);
+  assert.equal((await admin.get('/api/recipes/' + id)).body.content.notes, 'bob');
+
+  const again = await admin.put('/api/recipes/' + id, { ...mine, baseVersionId: stale.body.newestVersionId });
+  assert.equal(again.status, 200);
+  assert.equal((await admin.get('/api/recipes/' + id)).body.content.notes, 'admin');
+});
+
+test('a save that names no Version works as before, and a bad one answers 400', async () => {
+  const { admin } = await adminClient();
+  const { body: { id } } = await admin.post('/api/recipes', pancakes());
+  await admin.put('/api/recipes/' + id, { content: pancakes(), note: 'a' });
+  assert.equal((await admin.put('/api/recipes/' + id, { content: pancakes(), note: 'b' })).status, 200);
+  assert.equal((await admin.put('/api/recipes/' + id, { content: pancakes(), note: 'c', baseVersionId: '1' })).status, 400);
+});

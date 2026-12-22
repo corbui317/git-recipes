@@ -188,3 +188,14 @@ test('the tool descriptions say what the api really accepts', async () => {
   assert.match(JSON.stringify(tools.edit_recipe.inputSchema), /send it back/i);
   assert.match(tools.list_favourites.description!, /Needs favourites: see\./);
 });
+
+test('an edit based on a Version someone has since replaced is refused', async () => {
+  const { call } = await world();
+  const id = (await call('create_recipe', pancakes())).data.id;
+  const read = (await call('get_recipe', { recipe_id: id })).data.version.id;
+  await call('edit_recipe', { recipe_id: id, note: 'first', notes: 'first' });
+  const late = await call('edit_recipe', { recipe_id: id, note: 'late', notes: 'late', version_id: read });
+  assert.equal(late.error, true);
+  assert.match(late.data, /saved a newer version/);
+  assert.equal((await call('get_recipe', { recipe_id: id })).data.content.notes, 'first');
+});

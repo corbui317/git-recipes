@@ -252,6 +252,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
     put:
       summary: "Save a new Version (needs a note)."
+      description: "Send baseVersionId (the Version you started from) to get 409, with newestVersionId, when the line has a newer one. Without it the save always lands."
       tags: [Cook]
       security: [{ session: [] }]
       requestBody: { content: { application/json: { schema: { type: object } } } }
@@ -670,6 +671,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
     put:
       summary: "Save a new Version (needs a note)."
+      description: "Send baseVersionId (the Version you started from) to get 409, with newestVersionId, when the line has a newer one. Without it the save always lands."
       tags: [Token]
       security: [{ bearer: [] }]
       x-token-scope: [recipes:change]
