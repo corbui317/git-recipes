@@ -38,11 +38,21 @@ export const all = (db: DatabaseSync, recipeId: number) =>
 
 export function save(
   db: DatabaseSync,
-  o: { recipeId: number; branchId: number | null; content: Content; note: unknown; authorId: number; parent2?: number | null; parent1?: number },
+  o: { recipeId: number; branchId: number | null; content: Content; note: unknown; authorId: number; parent2?: number | null; parent1?: number; baseVersionId?: unknown },
 ) {
   const note = text(o.note, LIMIT.change, 'change note');
   const prev = db.prepare('SELECT id, n FROM versions WHERE recipe_id = ? AND branch_id IS ? ORDER BY id DESC LIMIT 1')
     .get(o.recipeId, o.branchId) as any;
+  // The Version the writer started from; a save that leaves it out overwrites as before.
+  const base = o.baseVersionId;
+  if (base != null) {
+    if (!Number.isInteger(base)) throw bad('baseVersionId must be a whole number');
+    if (base !== prev?.id) {
+      const names = db.prepare('SELECT DISTINCT u.name FROM versions v JOIN users u ON u.id = v.author_id WHERE v.recipe_id = ? AND v.branch_id IS ? AND v.id > ?')
+        .all(o.recipeId, o.branchId, base as number).map((r: any) => r.name).join(', ');
+      throw new HttpError(409, `${names || 'someone'} saved a newer version since the one you started from`, { newestVersionId: prev?.id });
+    }
+  }
   return Number(db.prepare(
     'INSERT INTO versions (recipe_id, branch_id, n, parent1, parent2, author_id, note, created_at, content) VALUES (?,?,?,?,?,?,?,?,?)',
   ).run(o.recipeId, o.branchId, (prev?.n ?? 0) + 1, o.parent1 ?? prev?.id ?? null, o.parent2 ?? null, o.authorId, note, new Date().toISOString(), JSON.stringify(o.content)).lastInsertRowid);
