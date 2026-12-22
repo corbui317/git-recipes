@@ -1,20 +1,17 @@
 /* Warm modern: cream surfaces, soft shadows, pill controls, serif titles. Green and red are for history and Comparison only (--add-*, --del-*). */
+/* color-scheme follows Settings (data-theme), else the device; each light-dark() is (light, dark) and browser controls follow too */
 :root {
-  --bg: #f8f3ea; --paper: #fffdf8; --ink: #2b2219; --muted: #85766a; --accent: #c2410c; --accent-ink: #fff; --soft: #f1e8d8; --ring: rgba(120,90,60,.18); --glass: rgba(255,253,248,.8);
-  --add-bg: #ddf0d8; --add-ink: #1f5f2a; --del-bg: #f8dcd5; --del-ink: #8a2a20;
-  --shadow: 0 1px 2px rgba(80,50,20,.06), 0 4px 14px rgba(80,50,20,.06); --shadow-up: 0 2px 4px rgba(80,50,20,.08), 0 10px 26px rgba(80,50,20,.1);
+  color-scheme: light dark;
+  --bg: light-dark(#f8f3ea, #1a1511); --paper: light-dark(#fffdf8, #241d17); --ink: light-dark(#2b2219, #f3e9dc); --muted: light-dark(#85766a, #a99886);
+  --accent: light-dark(#c2410c, #f08a4b); --accent-ink: light-dark(#fff, #1a1511); --soft: light-dark(#f1e8d8, #2f261e);
+  --ring: light-dark(rgba(120,90,60,.18), rgba(255,230,200,.16)); --glass: light-dark(rgba(255,253,248,.8), rgba(36,29,23,.78));
+  --add-bg: light-dark(#ddf0d8, #1f3a24); --add-ink: light-dark(#1f5f2a, #a6dba9); --del-bg: light-dark(#f8dcd5, #4a2420); --del-ink: light-dark(#8a2a20, #f2aaa1);
+  --shadow: 0 1px 2px light-dark(rgba(80,50,20,.06), rgba(0,0,0,.3)), 0 4px 14px light-dark(rgba(80,50,20,.06), rgba(0,0,0,.25));
+  --shadow-up: 0 2px 4px light-dark(rgba(80,50,20,.08), rgba(0,0,0,.35)), 0 10px 26px light-dark(rgba(80,50,20,.1), rgba(0,0,0,.35));
   --serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif; --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) {
-    --bg: #1a1511; --paper: #241d17; --ink: #f3e9dc; --muted: #a99886; --accent: #f08a4b; --accent-ink: #1a1511; --soft: #2f261e; --ring: rgba(255,230,200,.16); --glass: rgba(36,29,23,.78);
-    --add-bg: #1f3a24; --add-ink: #a6dba9; --del-bg: #4a2420; --del-ink: #f2aaa1; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25); --shadow-up: 0 2px 4px rgba(0,0,0,.35), 0 10px 26px rgba(0,0,0,.35);
-  }
-}
-:root[data-theme=dark] {
-  --bg: #1a1511; --paper: #241d17; --ink: #f3e9dc; --muted: #a99886; --accent: #f08a4b; --accent-ink: #1a1511; --soft: #2f261e; --ring: rgba(255,230,200,.16); --glass: rgba(36,29,23,.78);
-  --add-bg: #1f3a24; --add-ink: #a6dba9; --del-bg: #4a2420; --del-ink: #f2aaa1; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25); --shadow-up: 0 2px 4px rgba(0,0,0,.35), 0 10px 26px rgba(0,0,0,.35);
-}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif; }
 h1, h2, h3, .brand { font-family: var(--serif); font-weight: 700; line-height: 1.2; text-wrap: balance; }
@@ -138,9 +135,7 @@ main.login { max-width: none; min-height: 100vh; min-height: 100dvh; display: gr
 .ev .more { grid-column: 2; font-size: .85rem; color: var(--muted); } .logbox .end { padding: .8rem 1rem; text-align: center; color: var(--muted); font-size: .9rem; margin: 0; }
 
 /* History tree: Branch lane colours are neutral on purpose */
-:root { --l1: #8a6f5a; --l2: #5f6f94; --l3: #8a6620; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --l1: #c4a68e; --l2: #9fb0d6; --l3: #d8b065; } }
-:root[data-theme=dark] { --l1: #c4a68e; --l2: #9fb0d6; --l3: #d8b065; }
+:root { --l1: light-dark(#8a6f5a, #c4a68e); --l2: light-dark(#5f6f94, #9fb0d6); --l3: light-dark(#8a6620, #d8b065); }
 .tree { display: grid; grid-template-columns: auto minmax(0, 1fr); } .tree svg { display: block; } .rows { display: flex; flex-direction: column; }
 .vr { height: 58px; display: flex; flex-direction: column; justify-content: center; padding: 0 .8rem; border-radius: 12px; cursor: pointer; } .vr:hover, .vr.sel { background: var(--soft); }
 .vr .t, .vr .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vr .t b { font-variant-numeric: tabular-nums; } .vr .m { font-size: .85rem; color: var(--muted); }
