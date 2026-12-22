@@ -1,0 +1,54 @@
+import { expect, test, type Page } from '@playwright/test';
+import { signIn } from './helpers';
+
+// Calls the api from the page, so the session cookie and origin are the browser's own.
+const post = (page: Page, path: string, body: unknown = {}) =>
+  page.evaluate(async ([path, body]) => (await fetch('/api' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).json(), [path, JSON.stringify(body)]);
+
+const makeRecipe = async (page: Page, title: string) =>
+  (await post(page, '/recipes', { title, servings: 4, ingredients: [{ quantity: 200, unit: 'g', item: 'flour' }], steps: [{ text: 'Mix.' }] })).id as number;
+
+test('the Original opens fresh after its Fork', async ({ page }) => {
+  await signIn(page);
+  const original = await makeRecipe(page, 'Flatbread');
+  const fork = (await post(page, `/recipes/${original}/fork`)).id;
+  await page.goto(`/#/recipe/${fork}`);
+  await page.getByLabel('Servings').fill('8');
+  await page.getByRole('button', { name: /^#1 / }).click();
+  await expect(page.getByRole('button', { name: 'View this version' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Flatbread' }).click();
+  await expect(page).toHaveURL(new RegExp(`recipe/${original}$`));
+  await expect(page.getByLabel('Servings')).toHaveValue('4');
+  await expect(page.getByRole('button', { name: 'View this version' })).toHaveCount(0);
+});
+
+test('incoming changes close with their Branch, and throwing one away asks first', async ({ page }) => {
+  await signIn(page);
+  const id = await makeRecipe(page, 'Dumplings');
+  const one = (await post(page, `/recipes/${id}/branches`, { name: 'one' })).id;
+  const two = (await post(page, `/recipes/${id}/branches`, { name: 'two' })).id;
+  await page.goto(`/#/recipe/${id}?branch=${one}&tab=branches`);
+  await page.getByRole('button', { name: 'Merge branch' }).click();
+  await expect(page.getByRole('heading', { name: 'Incoming changes' })).toBeVisible();
+
+  await page.getByLabel('Servings').fill('8');
+  await page.getByRole('combobox').selectOption(String(two));
+  await expect(page).toHaveURL(new RegExp(`branch=${two}`));
+  await expect(page.getByRole('heading', { name: 'Incoming changes' })).toHaveCount(0);
+  await expect(page.getByLabel('Servings')).toHaveValue('4');
+
+  const throwAway = page.getByRole('button', { name: 'Throw away branch' });
+  page.once('dialog', (d) => { expect(d.message()).toContain('Versions and Cook log entries'); d.dismiss(); });
+  await throwAway.click();
+  await expect(page.locator('#br')).toHaveValue(String(two));
+  page.once('dialog', (d) => d.accept());
+  await throwAway.click();
+  await expect(page).toHaveURL(new RegExp(`recipe/${id}$`));
+});
+
+test('a missing recipe shows the error', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/#/recipe/999999');
+  await expect(page.getByRole('status')).toHaveText(/not found/i);
+});
