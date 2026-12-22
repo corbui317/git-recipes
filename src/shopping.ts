@@ -34,6 +34,7 @@ export function addRecipe(db: DatabaseSync, userId: number, recipeId: number, se
     const key = lineKey(i);
     let line = db.prepare('SELECT id FROM shop_lines WHERE user_id = ? AND key = ? AND extra = 0').get(userId, key) as any;
     line ??= { id: Number(db.prepare('INSERT INTO shop_lines (user_id, key, item, unit, text) VALUES (?,?,?,?,?)').run(userId, key, i.item, i.unit, i.text).lastInsertRowid) };
+    if (i.qty) db.prepare('UPDATE shop_lines SET ticked = 0 WHERE id = ?').run(line.id); // there is more to buy
     // text-only lines contribute 0, so listing one twice still shows it once
     db.prepare('INSERT INTO shop_contribs (add_id, line_id, qty) VALUES (?,?,?)').run(addId, line.id, i.qty == null ? 0 : i.qty * servings / v.content.servings);
   }
