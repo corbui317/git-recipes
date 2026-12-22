@@ -4,6 +4,7 @@ Versions follow [SemVer](https://semver.org). Releases are tagged `vMAJOR.MINOR.
 
 ## Unreleased
 
+- **Shopping list:** adding a Recipe unticks the lines it adds an amount to, so you see there is more to buy.
 - **Importing:** fractions ("1/2", "1½"), comma decimals ("1,5 dl") and ranges ("2-3 cloves") come through right, and a page that fails to download says so.
 - **Claude (MCP):** edits keep each Ingredient's and Step's history, a mistyped Conflict choice is refused, and a Cook log entry asks for its note.
 - **Opening the app:** if the server can't be reached you're offered Retry instead of a sign-in page, and saving after your session expires keeps what you typed.
