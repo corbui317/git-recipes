@@ -1,7 +1,7 @@
 # Deploying Git Recipes
 
 CI (`.github/workflows/ci.yml`) runs the api tests, the web checks, the Playwright smoke test and a docker build of both containers on every PR and push to `main`.
-After a push to `main` passes, it publishes three multi-arch images, `ghcr.io/corbui317/git-recipes-api`, `-web` and `-mcp` (tags `main` and `sha-<short>`). All three packages must be public.
+After a push to `main` passes, it publishes three multi-arch images, `ghcr.io/corbui317/git-recipes-api`, `-web` and `-mcp` (tags `main` and `sha-<short>`; `main` only moves for the newest commit). All three packages must be public.
 The `web` container (nginx) serves the app on port 3000 and proxies `/api` to the `api` container, which has no published port.
 
 ## On the Ubuntu server

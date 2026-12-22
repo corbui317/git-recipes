@@ -78,8 +78,10 @@ jobs:
     needs: [api, web, mcp, stack]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # One queue per image, in push order: GitHub keeps one waiting job per queue, so a shared one drops an image.
-    concurrency: publish-${{ matrix.name }}
+    # `queue: max` cancels nothing: by default a later-queued job, even of an older commit, cancels the waiting one.
+    concurrency:
+      group: publish-${{ matrix.name }}
+      queue: max
     permissions:
       contents: read
       packages: write
@@ -100,13 +102,20 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Only main's newest commit moves `main`: jobs don't run in push order, and old runs can be re-run.
       - id: tags
-        run: echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/corbui317/git-recipes-${{ matrix.name }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          echo "sha=$IMAGE:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          if [ "$head" = "$GITHUB_SHA" ]; then echo "main=$IMAGE:main" >> "$GITHUB_OUTPUT"; fi
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ${{ matrix.context }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/corbui317/git-recipes-${{ matrix.name }}:main
-            ghcr.io/corbui317/git-recipes-${{ matrix.name }}:sha-${{ steps.tags.outputs.sha }}
+            ${{ steps.tags.outputs.main }}
+            ${{ steps.tags.outputs.sha }}
