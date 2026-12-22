@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { useLoad } from '../../hooks';
-import { Page, useAct } from './common';
+import { loadFailed, useAct, useLoad } from '../../hooks';
+import { Waiting } from '../../Shell';
+import { Page } from './common';
 
 type Ev = { id: number; at: string; kind: string; label: string; ip?: string; detail?: unknown; actor?: string; target?: string };
 type Res = { enabled: boolean; events: Ev[]; next: number | null; total: number };
@@ -18,12 +19,13 @@ const dayOf = (at: string) => {
 };
 
 export function Log() {
-  const { data: cooks } = useLoad(() => api<Cook[]>('GET', '/users?removed=1'), []);
+  const { data: cooks, error: cooksError } = useLoad(() => api<Cook[]>('GET', '/users?removed=1'), []);
   const [q, setQ] = useState(''), [dq, setDq] = useState(''), [type, setType] = useState(''), [cook, setCook] = useState('');
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [quick, setQuick] = useState('All');
   const [res, setRes] = useState<Res>(), [events, setEvents] = useState<Ev[]>([]), [open, setOpen] = useState<number | null>(null);
   const loading = useRef(false), gen = useRef(0);
-  const { msg, setMsg, run } = useAct(() => setN((x) => x + 1));
+  const { msg, run } = useAct(() => setN((x) => x + 1));
+  const [error, setError] = useState('');
   const [n, setN] = useState(0);
   useEffect(() => { const t = setTimeout(() => setDq(q), 250); return () => clearTimeout(t); }, [q]);
 
@@ -31,18 +33,18 @@ export function Log() {
   // Any filter change restarts from the newest entry.
   useEffect(() => {
     const g = ++gen.current; loading.current = false;
-    api<Res>('GET', url()).then((r) => { if (g === gen.current) { setRes(r); setEvents(r.events); setOpen(null); } }, (e) => setMsg(e.message));
+    api<Res>('GET', url()).then((r) => { if (g === gen.current) { setRes(r); setEvents(r.events); setOpen(null); setError(''); } }, (e) => { if (g === gen.current) setError(loadFailed(e)); });
   }, [url, n]);
   const more = () => {
     if (loading.current || !res?.next) return;
     loading.current = true; const g = gen.current, before = res.next;
-    api<Res>('GET', url(before)).then((r) => { if (g === gen.current) { setRes({ ...res, next: r.next }); setEvents((old) => [...old, ...r.events.filter((e) => !old.some((o) => o.id === e.id))]); } loading.current = false; }, () => { loading.current = false; });
+    api<Res>('GET', url(before)).then((r) => { if (g === gen.current) { setRes({ ...res, next: r.next }); setEvents((old) => [...old, ...r.events.filter((e) => !old.some((o) => o.id === e.id))]); } loading.current = false; }, (e) => { loading.current = false; if (g === gen.current) setError(loadFailed(e)); });
   };
   const pick = (name: string, days: number | null) => { setQuick(name); setTo(''); setFrom(days === null ? '' : local(new Date(Date.now() - days * 86_400_000))); };
 
   if (res && !res.enabled) return <Page title="Activity log" msg={msg}><p className="muted">The activity log is turned off (AUDIT_LOG=0).</p></Page>;
   let last = '';
-  return <Page title="Activity log" msg={msg}>
+  return <Page title="Activity log" msg={msg || error || cooksError}>
     <div className="tools">
       <input type="search" aria-label="Search the log" placeholder="Search names, IPs, details" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} />
       <div className="row seg" role="group" aria-label="Type">{TYPES.map(([v, l]) => <button key={v} aria-pressed={type === v} className={type === v ? 'on' : ''} onClick={() => setType(v)}>{l}</button>)}</div>
@@ -53,6 +55,7 @@ export function Log() {
         {quick === 'Custom' && <><input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} /><input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} /></>}
       </div>
     </div>
+    {!res && !error && <Waiting />}
     {res && <p className="muted" role="status">{res.total} {res.total === 1 ? 'entry' : 'entries'}</p>}
     <div className="logbox" tabIndex={-1} onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) more(); }}>
       {events.map((e) => { const d = dayOf(e.at), head = d !== last; last = d; const shown = open === e.id; return <div key={e.id}>

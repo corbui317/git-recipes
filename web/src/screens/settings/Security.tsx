@@ -2,10 +2,11 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { getPasskey, makePasskey, passkeysOk, prompted } from '../../lib/passkey';
-import { useLoad } from '../../hooks';
+import { useAct, useLoad } from '../../hooks';
+import { Waiting } from '../../Shell';
 import { useStore } from '../../store';
 import type { AuthConfig, Me } from '../../lib/types';
-import { Page, useAct } from './common';
+import { Page } from './common';
 
 type Passkey = { id: string; name: string; createdAt: string; lastUsedAt?: string };
 const load = async () => {
@@ -17,12 +18,12 @@ type Pending = { label: string; go: (proof: unknown) => Promise<unknown>; ok: st
 
 export function Security() {
   const me = useStore((s) => s.me) as Me, setMe = useStore((s) => s.setMe), nav = useNavigate();
-  const { data, reload } = useLoad(load, []);
-  const { msg, setMsg, run, form } = useAct(reload);
+  const { data, error, reload } = useLoad(load, []);
+  const { msg, run, form } = useAct(reload);
   const [pending, setPending] = useState<Pending | null>(null);
   const [dcode, setDcode] = useState('');
   const pw = useRef<HTMLInputElement>(null), name = useRef<HTMLInputElement>(null);
-  if (!data) return null;
+  if (!data) return <Waiting error={error} />;
   const { on, pks } = data;
 
   // Proof: the typed password, else a passkey prompt.
@@ -31,12 +32,12 @@ export function Security() {
     if (!usePasskey && pw.current?.value) proof = { password: pw.current.value };
     else { const { options, flow } = await api('POST', '/passkeys/proof-options', { action: p.label }); proof = { flow, response: await getPasskey(options) }; }
     await p.go(proof); setPending(null);
-  }, p.ok).catch(() => {});
+  }, p.ok);
   // Ask for proof only now; a Cook without a password goes straight to the passkey prompt.
   const start = (p: Pending) => { setDcode(''); me.hasPassword ? setPending(p) : confirmWith(p, true); };
 
-  return <Page title="Sign-in & security" msg={msg}>
-    {me.hasPassword && <form className="panel stack" onSubmit={form((v, f) => run(() => api('POST', '/me/password', v), 'Password changed').then(() => f.reset()))}>
+  return <Page title="Sign-in & security" msg={msg || error}>
+    {me.hasPassword && <form className="panel stack" onSubmit={form((v, f) => run(() => api('POST', '/me/password', v), 'Password changed').then((ok) => { if (ok) f.reset(); }))}>
       <h3>Password</h3><div className="row"><input name="current" type="password" autoComplete="current-password" placeholder="Current password" required /><input name="next" type="password" autoComplete="new-password" placeholder="New password" required /><button>Change password</button></div></form>}
     {on && <div className="panel stack">
       <h3>Passkeys</h3>

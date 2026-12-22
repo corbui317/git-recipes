@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { useStore } from './store';
-import { Shell } from './Shell';
-import { Login } from './screens/Login';
+import { Shell, Waiting } from './Shell';
+import { Card, Login } from './screens/Login';
 import { Reset } from './screens/Reset';
 import { List } from './screens/List';
 import { Recipe } from './screens/Recipe';
@@ -21,12 +21,13 @@ import { Import } from './screens/Import';
 import { Edit } from './screens/Edit';
 
 export function App() {
-  const me = useStore((s) => s.me), refresh = useStore((s) => s.refresh);
+  const me = useStore((s) => s.me), down = useStore((s) => s.down), refresh = useStore((s) => s.refresh);
   useEffect(() => { refresh(); }, [refresh]);
   return (
     <Routes>
       <Route path="/reset/:token" element={<Reset />} />
-      <Route path="*" element={me === undefined ? <>Loading…</> : me === null ? <Login /> : (
+      <Route path="*" element={down && !me ? <Card><p className="err" role="status">Can't reach the server.</p><button className="primary" onClick={refresh}>Retry</button></Card>
+        : me === undefined ? <Waiting /> : me === null ? <Login /> : (
         <Shell>
           <Routes>
             <Route path="/" element={<List />} />

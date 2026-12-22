@@ -1,12 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { signIn } from './helpers';
 
-// Load, sign up the first Cook, make a recipe, sign out and back in, open the recipe.
+// Sign in, make a recipe, sign out and back in, open the recipe.
 test('sign in and open a recipe', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Good to see you' })).toBeVisible();
-  await page.getByLabel('Name').fill('amy');
-  await page.getByLabel('Password').fill('a long enough password');
-  await page.getByRole('button', { name: 'Create the first account' }).click();
+  await signIn(page);
 
   await page.getByRole('button', { name: 'New recipe' }).click();
   // exact: the list's search box also has "titles" in its placeholder, and is still on screen for a moment
@@ -19,9 +16,8 @@ test('sign in and open a recipe', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Pancakes' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Log out' }).click();
-  await page.getByLabel('Name').fill('amy');
-  await page.getByLabel('Password').fill('a long enough password');
-  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Good to see you' })).toBeVisible();
+  await signIn(page);
   await page.getByRole('link', { name: /Pancakes/ }).click();
   await expect(page.getByText('200 g')).toBeVisible();
   await expect(page.getByText('Whisk everything together.')).toBeVisible();
@@ -29,11 +25,7 @@ test('sign in and open a recipe', async ({ page }) => {
 
 // The first account (amy, above) is the Admin: walk the Settings categories, search the log, and make a token.
 test('settings categories, activity log and tokens', async ({ page }) => {
-  await page.goto('/');
-  await page.getByLabel('Name').fill('amy');
-  await page.getByLabel('Password').fill('a long enough password');
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await signIn(page);
 
   await page.goto('/#/settings');
   await expect(page).toHaveURL(/#\/settings\/profile$/);
@@ -66,4 +58,27 @@ test('settings categories, activity log and tokens', async ({ page }) => {
   await page.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/phone.png` : undefined });
   await page.getByRole('link', { name: 'Cooks' }).click();
   await expect(page.getByRole('link', { name: '‹ Settings' })).toBeVisible();
+});
+
+test('a failed opening load offers Retry, not sign-in', async ({ page }) => {
+  await signIn(page);
+  await page.route('**/api/me', (r) => r.fulfill({ status: 502, body: 'Bad Gateway' }));
+  await page.reload();
+  await expect(page.getByText("Can't reach the server")).toBeVisible();
+  await expect(page.getByLabel('Password')).toHaveCount(0);
+  await page.unroute('**/api/me');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+});
+
+test('an expired session keeps what was typed, and the next page load asks to sign in', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/#/settings/categories');
+  await page.getByLabel('New category').fill('Soups');
+  await page.context().clearCookies();
+  await page.getByRole('button', { name: 'Add category' }).click();
+  await expect(page.getByRole('status')).toHaveText('login required');
+  await expect(page.getByLabel('New category')).toHaveValue('Soups');
+  await page.getByRole('link', { name: 'API tokens' }).click();
+  await expect(page.getByRole('heading', { name: 'Good to see you' })).toBeVisible();
 });
