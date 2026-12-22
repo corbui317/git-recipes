@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { SCOPES } from '../../lib/format';
-import { useLoad } from '../../hooks';
-import { Copy, Page, useAct } from './common';
+import { useAct, useLoad } from '../../hooks';
+import { Waiting } from '../../Shell';
+import { Copy, Page } from './common';
 
 type Token = { id: number; name: string; scopes: Record<string, string>; expiresAt: string; lastUsedAt?: string };
 const LEVEL: Record<string, string> = { see: 'See', change: 'Change' };
 const AREA = (s: string) => ({ recipes: 'Recipes', cooklog: 'Cook log', shopping: 'Shopping list', favourites: 'Favourites' } as Record<string, string>)[s] ?? s;
 
 export function Tokens() {
-  const { data: toks, reload } = useLoad(() => api<Token[]>('GET', '/tokens'), []);
-  const { msg, setMsg, run, form } = useAct(reload);
+  const { data: toks, error, reload } = useLoad(() => api<Token[]>('GET', '/tokens'), []);
+  const { msg, run, form } = useAct(reload);
   const [open, setOpen] = useState(false), [tok, setTok] = useState('');
-  if (!toks) return null;
-  return <Page title="API tokens" msg={msg}>
+  if (!toks) return <Waiting error={error} />;
+  return <Page title="API tokens" msg={msg || error}>
     <p className="muted">For scripts and Claude. A token can see or change only what you choose, never admin pages, deleting recipes or Settings. <a href="https://github.com/corbui317/git-recipes/blob/main/api/openapi.yaml" target="_blank" rel="noreferrer">API reference</a></p>
     <div className="panel">
       {toks.map((t) => <div className="item" key={t.id}><div className="grow"><div className="name">{t.name}</div>
@@ -23,9 +24,9 @@ export function Tokens() {
       {!toks.length && <p className="muted">None yet.</p>}
       {!open && <button onClick={() => { setOpen(true); setTok(''); }}>New token</button>}
     </div>
-    {open && <form className="panel stack" onSubmit={form(async ({ name, days, ...scopes }) => {
-      try { setTok((await api('POST', '/tokens', { name, days: Number(days), scopes })).token); setOpen(false); reload(); } catch (e: any) { setMsg(e.message); }
-    })}>
+    {open && <form className="panel stack" onSubmit={form(({ name, days, ...scopes }) => run(async () => {
+      setTok((await api('POST', '/tokens', { name, days: Number(days), scopes })).token); setOpen(false);
+    }))}>
       <h3>New token</h3>
       <input name="name" aria-label="Token name" placeholder="Token name" required />
       <table className="scopes"><thead><tr><th>Area</th><th>No access</th><th>See</th><th>Change</th></tr></thead>

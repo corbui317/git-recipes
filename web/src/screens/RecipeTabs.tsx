@@ -113,7 +113,7 @@ export function BranchesTab({ r, id, merged, reload }: Props & { merged: boolean
   return (
     <>
       <h2>Branches</h2>
-      <p>Line: <select id="br" value={r.branch} onChange={(e) => nav(`/recipe/${id}?` + new URLSearchParams({ ...(e.target.value ? { branch: e.target.value } : {}), tab: 'branches' }))}>
+      <p>Line: <select id="br" value={r.branch ?? ''} onChange={(e) => nav(`/recipe/${id}?` + new URLSearchParams({ ...(e.target.value ? { branch: e.target.value } : {}), tab: 'branches' }))}>
         <option value="">Main line</option>{r.branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.merged ? ' (merged)' : ''}</option>)}
       </select></p>
       {r.canEdit && !merged && (
