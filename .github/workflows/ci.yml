@@ -78,8 +78,7 @@ jobs:
     needs: [api, web, mcp, stack]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Publish in push order, so an older run can't overwrite `main` with an older image. One queue per image:
-    # GitHub keeps only one job waiting per group, so a shared one cancels another image's publish.
+    # One queue per image, in push order: GitHub keeps one waiting job per queue, so a shared one drops an image.
     concurrency: publish-${{ matrix.name }}
     permissions:
       contents: read
