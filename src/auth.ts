@@ -1,8 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { HttpError, LIMIT, text } from './http.ts';
 import type { Ctx, Route } from './app.ts';
 import { tx } from './db.ts';
-import { hash, check, checkDummy, checkPolicy } from './password.ts';
+import { hash, check, checkDummy, checkPolicy, sha } from './password.ts';
 import { sign, cookieName } from './session.ts';
 import { maskEmail } from './audit.ts';
 import { rpOf } from './passkeys.ts';
@@ -19,9 +19,7 @@ export const endSessions = (db: Ctx['db'], userId: number) => {
 };
 const clearCookies = (c: Ctx) => ['__Host-sid', 'sid'].forEach((n) => c.setCookie(`${n}=; Path=/; Max-Age=0`));
 const taken = (e: any): never => { if (/UNIQUE/.test(e?.message)) throw new HttpError(409, 'name taken'); throw e; };
-const INVITE_MS = 7 * 86_400_000;
 
-const sha = (t: string) => createHash('sha256').update(t).digest('hex');
 const RESET_MS = 60 * 60 * 1000;
 
 // Shared by the owner CLI and Settings. Replaces any older link for that Cook.
@@ -82,6 +80,7 @@ const me = (c: Ctx) => {
 
 // The Admin switch hides password sign-in for Cooks; Admins can always use their password.
 export const passwordLoginOn = (c: Ctx) => (c.db.prepare("SELECT value FROM settings WHERE key = 'password_login'").get() as any)?.value !== 'off';
+export const canUsePassword = (c: Ctx, role: string) => passwordLoginOn(c) || role === 'admin';
 export const activeAdmins = (db: Ctx['db']) => (db.prepare("SELECT COUNT(*) n FROM users WHERE role = 'admin' AND removed = 0").get() as any).n as number;
 
 export const requireAdmin = (c: Ctx) => {
@@ -115,7 +114,7 @@ export const authRoutes: Route[] = [
       throw new HttpError(401, 'wrong name or password');
     }
     // checked after the password so a wrong guess never tells which names exist
-    if (!passwordLoginOn(c) && u.role !== 'admin') throw new HttpError(403, 'password sign-in is turned off on this server');
+    if (!canUsePassword(c, u.role)) throw new HttpError(403, 'password sign-in is turned off on this server');
     c.throttle.ok(acct);
     if (r.rehash) c.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(await hash(password), u.id);
     startSession(c, u.id);
@@ -170,21 +169,6 @@ export const authRoutes: Route[] = [
     startSession(c, id);
     c.audit('auth.password.change');
   }],
-  ['POST', /^\/api\/invites$/, (c) => {
-    requireAdmin(c);
-    const token = randomBytes(12).toString('hex');
-    c.db.prepare('INSERT INTO invites (token_hash, expires_at) VALUES (?, ?)').run(sha(token), Date.now() + INVITE_MS);
-    c.audit('admin.invite.create');
-    return { token, link: `/#invite=${token}`, __status: 201 };
-  }],
-  ['POST', /^\/api\/users\/(\d+)\/reset$/, (c) => {
-    requireAdmin(c);
-    const id = Number(c.params[0]);
-    if (id === c.user!.id) throw new HttpError(400, 'use Change password');
-    const token = makeResetLink(c.db, id);
-    c.audit('admin.reset.create', { target: id });
-    return { token, link: `/#reset=${token}`, __status: 201 };
-  }],
   ['GET', /^\/api\/reset\/([0-9a-f]+)$/, (c) => ({ name: resetTarget(c, c.params[0]).name }), true],
   ['POST', /^\/api\/reset\/([0-9a-f]+)$/, async (c) => {
     const u = resetTarget(c, c.params[0]);
@@ -196,77 +180,10 @@ export const authRoutes: Route[] = [
     });
     c.audit('auth.reset.ok', { actor: u.id });
     c.throttle.ok(`u:${u.id}`); // a new password lifts the pause that wrong tries with the old one left
-    if (u.role !== 'admin' && !passwordLoginOn(c)) return { signedIn: false };
+    if (!canUsePassword(c, u.role)) return { signedIn: false };
     startSession(c, u.id);
     return { signedIn: true, id: u.id, name: u.name, role: u.role };
   }, true],
   ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: c.oidc ? { label: c.oidc.cfg.label } : null,
     firstSignup: noCooks(c.db), passkeys: !!rpOf(c.env) }), true],
-  ['GET', /^\/api\/settings\/server$/, (c) => {
-    requireAdmin(c);
-    return { passwordLogin: passwordLoginOn(c), oidc: { configured: !!c.oidc, label: c.oidc?.cfg.label ?? null } };
-  }],
-  ['PATCH', /^\/api\/settings\/server$/, (c) => {
-    requireAdmin(c);
-    if (typeof c.body.passwordLogin !== 'boolean') throw new HttpError(400, 'passwordLogin must be true or false');
-    c.audit('admin.settings', { detail: { passwordLogin: c.body.passwordLogin } });
-    c.db.prepare("INSERT INTO settings (key, value) VALUES ('password_login', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(c.body.passwordLogin ? 'on' : 'off');
-    return { passwordLogin: c.body.passwordLogin };
-  }],
-  // Admins can ask for removed Cooks too (?removed=1) so they can restore them
-  ['GET', /^\/api\/users$/, (c) => c.db.prepare(
-    `SELECT id, name, role, EXISTS (SELECT 1 FROM oidc_identities WHERE user_id = users.id) AS oidc${c.user!.role === 'admin' && c.url.searchParams.get('removed') ? ', removed' : ''} FROM users WHERE ${c.user!.role === 'admin' && c.url.searchParams.get('removed') ? '1' : 'removed = 0'} ORDER BY id`).all()],
-  ['PATCH', /^\/api\/users\/(\d+)$/, (c) => {
-    requireAdmin(c);
-    const id = Number(c.params[0]), role = c.body.role;
-    if (role !== 'admin' && role !== 'cook') throw new HttpError(400, 'role must be admin or cook');
-    const u = c.db.prepare('SELECT role, removed FROM users WHERE id = ?').get(id) as any;
-    if (!u || u.removed) throw new HttpError(404, 'cook not found');
-    if (c.db.prepare('SELECT 1 FROM oidc_identities WHERE user_id = ?').get(id)) throw new HttpError(409, 'this role is set by the sign-in provider');
-    if (u.role === 'admin' && role === 'cook' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
-    c.db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, id);
-    c.audit('admin.role', { target: id, detail: { role } });
-  }],
-  ['DELETE', /^\/api\/users\/(\d+)$/, (c) => {
-    requireAdmin(c);
-    const id = Number(c.params[0]);
-    if (id === c.user!.id) throw new HttpError(400, 'cannot remove yourself');
-    const u = c.db.prepare('SELECT role, removed FROM users WHERE id = ?').get(id) as any;
-    if (!u) throw new HttpError(404, 'cook not found');
-    if (!u.removed && u.role === 'admin' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
-    c.db.prepare('UPDATE users SET removed = 1 WHERE id = ?').run(id);
-    endSessions(c.db, id); // also voids a device code, so a restore can't revive it
-    c.db.prepare('DELETE FROM reset_tokens WHERE user_id = ?').run(id); // a restore must not revive an old link
-    c.audit('admin.remove', { target: id });
-  }],
-  ['POST', /^\/api\/users\/(\d+)\/restore$/, (c) => {
-    requireAdmin(c);
-    if (!c.db.prepare('UPDATE users SET removed = 0 WHERE id = ?').run(Number(c.params[0])).changes) throw new HttpError(404, 'cook not found');
-    c.audit('admin.restore', { target: Number(c.params[0]) });
-  }],
-  ['GET', /^\/api\/categories$/, (c) => c.db.prepare('SELECT id, name FROM categories ORDER BY id').all()],
-  ['POST', /^\/api\/categories$/, (c) => {
-    requireAdmin(c);
-    const id = Number(upsertCategory(c, null));
-    c.audit('admin.category.create', { detail: { id } });
-    return { id, __status: 201 };
-  }],
-  ['PATCH', /^\/api\/categories\/(\d+)$/, (c) => {
-    requireAdmin(c);
-    upsertCategory(c, Number(c.params[0]));
-    c.audit('admin.category.rename', { detail: { id: Number(c.params[0]) } });
-  }],
-  ['DELETE', /^\/api\/categories\/(\d+)$/, (c) => {
-    requireAdmin(c);
-    c.db.prepare('UPDATE recipes SET category_id = NULL WHERE category_id = ?').run(Number(c.params[0]));
-    c.db.prepare('DELETE FROM categories WHERE id = ?').run(Number(c.params[0]));
-    c.audit('admin.category.delete', { detail: { id: Number(c.params[0]) } });
-  }],
 ];
-
-function upsertCategory(c: Ctx, id: number | null) {
-  const name = text(c.body.name, LIMIT.category, 'name');
-  if (c.db.prepare('SELECT 1 FROM categories WHERE name = ?').get(name)) throw new HttpError(409, 'category exists');
-  if (id === null) return c.db.prepare('INSERT INTO categories (name) VALUES (?)').run(name).lastInsertRowid;
-  if (!c.db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(name, id).changes) throw new HttpError(404, 'category not found');
-}

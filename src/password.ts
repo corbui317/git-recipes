@@ -1,5 +1,8 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { HttpError, bad } from './http.ts';
+
+// For random secrets (invites, reset links, device codes, tokens), which are looked up by hash. Passwords use `hash` below.
+export const sha = (t: string) => createHash('sha256').update(t).digest('hex');
 
 const NEW = { N: 2 ** 15, r: 8, p: 1 };
 const LEGACY = { N: 2 ** 14, r: 8, p: 1 }; // old hashes were `salt:hash` at Node's defaults
