@@ -1,4 +1,5 @@
-FROM node:22-alpine AS build
+# Built once on the runner's own CPU: the output is static files, and node under QEMU arm64 crashes and hangs.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /web
 COPY package.json package-lock.json ./
 RUN npm ci
