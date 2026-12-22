@@ -11,6 +11,7 @@ Versions follow [SemVer](https://semver.org). Releases are tagged `vMAJOR.MINOR.
 - **Recipe page:** each recipe opens fresh, incoming changes belong to the Branch on screen, throwing away a Branch asks first, and a missing recipe says so.
 - **Cooking and editing:** Cook mode lets you retype Servings, Save works once per press, search matches what you last typed, and screens show why they could not load.
 - **Saving a recipe:** if someone else saved first, the editor says who, keeps what you typed and offers Save anyway. Claude must say which Version its edit started from.
+- **Small fixes:** Claude can save back a whole Recipe that has no prep or cook time, "1 to 2-inch piece" imports without a stray dash, and Enter retries a failed search.
 - **Today** is your own date, and old error messages clear once something works.
 - **Dark mode** covers date pickers and scrollbars, and a changed app icon shows after a deploy.
 - **Admins:** "signed out everywhere" and "made an Admin" are labelled in the activity log, removing a Cook who isn't there is an error, and command-line names ignore capitals.

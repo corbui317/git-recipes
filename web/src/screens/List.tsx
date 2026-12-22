@@ -36,7 +36,7 @@ export function List() {
   return (
     <>
       <h1>Recipes</h1><Msg text={msg || found.error} />
-      <form id="s" className="row" onSubmit={(e) => e.preventDefault()}>
+      <form id="s" className="row" onSubmit={(e) => { e.preventDefault(); found.reload(); }}>
         <input name="q" type="search" placeholder="Search titles, ingredients, tags, and meals" style={{ flex: '1 1 14rem' }} value={f.q} onChange={set('q')} />
         <select name="category" value={f.category} onChange={set('category')}><option value="">Any category</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select name="tag" value={f.tag} onChange={set('tag')}><option value="">Any tag</option>{tags.map((t) => <option key={t}>{t}</option>)}</select>
