@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { amount, changeLabel, mins, show } from './format';
+import { expect, test, vi } from 'vitest';
+import { amount, changeLabel, mins, show, today } from './format';
 
 test('amount shows a quantity with its unit, else the free text', () => {
   expect(amount({ qty: 200, unit: 'g' })).toBe('200 g');
@@ -21,4 +21,11 @@ test('changeLabel names reorders and other changes', () => {
   expect(changeLabel({ key: 'stepOrder', kind: 'changed' })).toBe('steps reordered');
   expect(changeLabel({ key: 'ingredientOrder', kind: 'changed' })).toBe('ingredients reordered');
   expect(changeLabel({ key: 'ingredient:abc', kind: 'added' })).toBe('ingredient added');
+});
+test('today is the local date, not the UTC one', () => {
+  vi.stubEnv('TZ', 'America/New_York');
+  vi.useFakeTimers({ now: new Date('2026-03-02T01:00:00Z') });
+  expect(today()).toBe('2026-03-01');
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
 });

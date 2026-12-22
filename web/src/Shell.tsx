@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from './lib/api';
 import { useStore } from './store';
@@ -21,6 +21,6 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 export const Msg = ({ text }: { text: string }) => <div id="msg" className="err">{text}</div>;
-
-// Scroll to the top on a new screen, like a page load.
-export function useTop(key: unknown) { useEffect(() => { window.scrollTo(0, 0); }, [key]); }
+// What a page shows until its data arrives.
+export const Waiting = ({ error }: { error?: string }) =>
+  error ? <p className="err" role="status">{error}</p> : <p className="muted">Loading…</p>;

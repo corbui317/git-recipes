@@ -1,7 +1,8 @@
 // The only code that talks to the server. Everything else calls api() and gets JSON back, or an Error with the server's words.
 export class ApiError extends Error {
+  status: number;
   data: Record<string, unknown>;
-  constructor(message: string, data: Record<string, unknown>) { super(message); this.data = data; }
+  constructor(message: string, status: number, data: Record<string, unknown>) { super(message); this.status = status; this.data = data; }
 }
 
 export async function api<T = any>(method: string, path: string, body?: unknown, type?: string): Promise<T> {
@@ -11,7 +12,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     body: type ? (body as Blob) : body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(data.error || r.statusText, data);
+  if (!r.ok) throw new ApiError(data.error || r.statusText, r.status, data);
   return data as T;
 }
 
