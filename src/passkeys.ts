@@ -1,16 +1,15 @@
 // Passkeys (WebAuthn): sign in without a password, up to 20 per Cook, plus one-time device codes to add a passkey on a new phone.
 // Adding or removing a passkey, or making a device code, needs fresh proof (a passkey prompt or the current password).
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { HttpError, LIMIT, text } from './http.ts';
 import type { Ctx, Route } from './app.ts';
 import { tx } from './db.ts';
-import { check } from './password.ts';
+import { check, sha } from './password.ts';
 import { ipKey } from './throttle.ts';
-import { startSession, passwordLoginOn, signupGate, freeName, createCook } from './auth.ts';
+import { startSession, canUsePassword, signupGate, freeName, createCook } from './auth.ts';
 
 const PER_ADDRESS = 10, MAX_PASSKEYS = 20, CODE_MS = 10 * 60_000, FLOW_MS = 5 * 60_000, MAX_FLOWS = 2000;
-const sha = (t: string) => createHash('sha256').update(t).digest('hex');
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 letters and digits with no look-alikes: 12 of them are 60 bits
 
 // The relying party comes from PUBLIC_URL (ORIGIN and RP_ID override). Browsers only allow passkeys on https (or localhost).
@@ -105,7 +104,7 @@ async function requireFresh(c: Ctx, proof: any, action: Action) {
   if (typeof proof?.password === 'string') {
     c.throttle.gate(c.ip, acct);
     const u = c.db.prepare('SELECT password, role FROM users WHERE id = ?').get(id) as any;
-    const usable = u.password && (passwordLoginOn(c) || u.role === 'admin');
+    const usable = u.password && canUsePassword(c, u.role);
     if (!usable || !(await check(proof.password.slice(0, 256), u.password)).ok) { c.throttle.fail(c.ip, acct); throw refuse(); }
     c.throttle.ok(acct);
   } else if (proof?.flow) {
@@ -121,7 +120,7 @@ async function requireFresh(c: Ctx, proof: any, action: Action) {
 function waysIn(c: Ctx, userId: number) {
   const u = c.db.prepare('SELECT password, role FROM users WHERE id = ?').get(userId) as any;
   const n = (q: string) => (c.db.prepare(q).get(userId) as any).n as number;
-  return n('SELECT COUNT(*) n FROM passkeys WHERE user_id = ?') + (u.password && (passwordLoginOn(c) || u.role === 'admin') ? 1 : 0)
+  return n('SELECT COUNT(*) n FROM passkeys WHERE user_id = ?') + (u.password && canUsePassword(c, u.role) ? 1 : 0)
     + (c.oidc ? n('SELECT COUNT(*) n FROM oidc_identities WHERE user_id = ?') : 0);
 }
 

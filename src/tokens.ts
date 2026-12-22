@@ -1,13 +1,13 @@
 // API tokens: `grt_` + 256 random bits, shown once, stored as SHA-256. They work only on /api/token/*, as a bearer and nothing else.
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { HttpError, LIMIT, text } from './http.ts';
 import type { Ctx, Route } from './app.ts';
+import { sha } from './password.ts';
 
 export const SCOPES = ['recipes', 'cooklog', 'shopping', 'favourites'] as const;
 export type Scopes = Record<(typeof SCOPES)[number], 'off' | 'see' | 'change'>;
 const RANK = { off: 0, see: 1, change: 2 } as const;
-const sha = (t: string) => createHash('sha256').update(t).digest('hex');
 const MAX_TOKENS = 20;
 
 export const tokenRoutes: Route[] = [
