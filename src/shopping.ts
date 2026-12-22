@@ -63,13 +63,13 @@ export function clearTicked(db: DatabaseSync, userId: number) {
 }
 
 export const shoppingRoutes: Route[] = [
-  ['GET', /^\/api\/shopping$/, (c) => viewList(c.db, c.user!.id)],
+  ['GET', /^\/api\/shopping$/, (c) => viewList(c.db, c.user!.id), { token: { area: 'shopping', level: 'see' } }],
   ['POST', /^\/api\/shopping\/recipes$/, (c) => {
     const r = openRecipe(c, 'see', c.body.recipeId);
     return { id: addRecipe(c.db, c.user!.id, r.id, c.body.servings, c.body.branchId), __status: 201 };
-  }],
-  ['DELETE', /^\/api\/shopping\/recipes\/(\d+)$/, (c) => removeRecipe(c.db, c.user!.id, Number(c.params[0]))],
-  ['POST', /^\/api\/shopping\/items$/, (c) => ({ id: addItem(c.db, c.user!.id, noteOf(c.body.text, LIMIT.shopping)), __status: 201 })],
-  ['PATCH', /^\/api\/shopping\/lines\/(\d+)$/, (c) => tick(c.db, c.user!.id, Number(c.params[0]), c.body.ticked)],
-  ['DELETE', /^\/api\/shopping\/ticked$/, (c) => clearTicked(c.db, c.user!.id)],
+  }, { token: { area: 'shopping', level: 'change' } }],
+  ['DELETE', /^\/api\/shopping\/recipes\/(\d+)$/, (c) => removeRecipe(c.db, c.user!.id, Number(c.params[0])), { token: { area: 'shopping', level: 'change' } }],
+  ['POST', /^\/api\/shopping\/items$/, (c) => ({ id: addItem(c.db, c.user!.id, noteOf(c.body.text, LIMIT.shopping)), __status: 201 }), { token: { area: 'shopping', level: 'change' } }],
+  ['PATCH', /^\/api\/shopping\/lines\/(\d+)$/, (c) => tick(c.db, c.user!.id, Number(c.params[0]), c.body.ticked), { token: { area: 'shopping', level: 'change' } }],
+  ['DELETE', /^\/api\/shopping\/ticked$/, (c) => clearTicked(c.db, c.user!.id), { token: { area: 'shopping', level: 'change' } }],
 ];

@@ -177,14 +177,14 @@ export const passkeyRoutes: Route[] = [
   ['POST', /^\/api\/auth\/passkey\/options$/, async (c) => {
     const options = await generateAuthenticationOptions({ rpID: rpFor(c).id, userVerification: 'preferred' });
     return { options, flow: c.flows.put({ kind: 'login', challenge: options.challenge }, c.ip) };
-  }, true],
+  }, { open: true }],
   ['POST', /^\/api\/auth\/passkey\/login$/, async (c) => {
     const id = await checkAssertion(c, c.flows.take(c.body.flow, 'login'), c.body.response, undefined, true);
     const u = c.db.prepare('SELECT id, name, role FROM users WHERE id = ?').get(id) as any;
     startSession(c, id);
     c.audit('auth.login.ok', { actor: id, detail: { method: 'passkey' } });
     return u;
-  }, true],
+  }, { open: true }],
 
   // Sign up with a passkey instead of a password: same invite rule (the first Cook needs none).
   ['POST', /^\/api\/auth\/passkey\/signup-options$/, async (c) => {
@@ -193,7 +193,7 @@ export const passkeyRoutes: Route[] = [
     const n = freeName(c, name);
     const options = await regOptions(c, 0, n, randomBytes(16)); // the handle is only a label: sign-in finds the Cook by credential id
     return { options, flow: c.flows.put({ kind: 'signup', challenge: options.challenge, data: { name: n, invite } }, c.ip) };
-  }, true],
+  }, { open: true }],
   ['POST', /^\/api\/auth\/passkey\/signup$/, async (c) => {
     const f = c.flows.take(c.body.flow, 'signup');
     const cred = await checkRegistration(c, f, c.body.response);
@@ -201,7 +201,7 @@ export const passkeyRoutes: Route[] = [
     startSession(c, id);
     c.audit('auth.signup', { actor: id, detail: { role, method: 'passkey' } });
     return { id, name: f.data.name, role, __status: 201 };
-  }, true],
+  }, { open: true }],
 
   // A device code only registers a passkey. It never opens a session: sign in with that passkey afterwards.
   ['POST', /^\/api\/auth\/device-code\/options$/, async (c) => {
@@ -211,7 +211,7 @@ export const passkeyRoutes: Route[] = [
     if (!u) { c.throttle.fail(c.ip); c.audit('auth.device.fail'); throw new HttpError(404, 'that code is wrong or has expired'); }
     const options = await regOptions(c, u.id, u.name, new TextEncoder().encode(`user-${u.id}`));
     return { options, flow: c.flows.put({ kind: 'device', challenge: options.challenge, data: { user: u.id, hash } }, c.ip) };
-  }, true],
+  }, { open: true }],
   ['POST', /^\/api\/auth\/device-code\/redeem$/, async (c) => {
     const f = c.flows.take(c.body.flow, 'device');
     const cred = await checkRegistration(c, f, c.body.response);
@@ -222,5 +222,5 @@ export const passkeyRoutes: Route[] = [
     });
     c.audit('auth.passkey.add', { actor: f.data.user, detail: { via: 'device code' } });
     return { __status: 201 };
-  }, true],
+  }, { open: true }],
 ];

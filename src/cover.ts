@@ -33,11 +33,11 @@ export const coverRoutes: Route[] = [
     return new Response(readFileSync(photoPath(c, r.id)), { headers: { 'content-type': r.cover, 'cache-control': 'private, max-age=31536000, immutable',
       // a crafted image must never act as a page
       'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin' } });
-  }],
+  }, { token: { area: 'recipes', level: 'see' } }],
   ['PUT', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
     const r = openRecipe(c, 'edit');
     storeCover(c, r.id, c.body);
-  }, false, true],
+  }, { image: true, token: { area: 'recipes', level: 'change' } }],
   ['DELETE', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
     const r = openRecipe(c, 'edit');
     removeCoverFile(c, r.id);

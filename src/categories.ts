@@ -4,7 +4,7 @@ import type { Ctx, Route } from './app.ts';
 import { requireAdmin } from './auth.ts';
 
 export const categoryRoutes: Route[] = [
-  ['GET', /^\/api\/categories$/, (c) => c.db.prepare('SELECT id, name FROM categories ORDER BY id').all()],
+  ['GET', /^\/api\/categories$/, (c) => c.db.prepare('SELECT id, name FROM categories ORDER BY id').all(), { token: { area: 'recipes', level: 'see' } }],
   ['POST', /^\/api\/categories$/, (c) => {
     requireAdmin(c);
     const id = Number(upsertCategory(c, null));

@@ -19,7 +19,7 @@ import { loadSecret, sessionFrom } from './session.ts';
 import { makeThrottle, type Throttle } from './throttle.ts';
 import { oidcRoutes, makeOidc, type Oidc } from './oidc.ts';
 import { passkeyRoutes, makeFlows, type Flows } from './passkeys.ts';
-import { tokenRoutes, findToken, allowed, type TokenUser } from './tokens.ts';
+import { tokenRoutes, findToken, allowed, type Scopes, type TokenUser } from './tokens.ts';
 
 export { HttpError };
 
@@ -43,8 +43,12 @@ export type Ctx = {
   audit: (kind: string, o?: { actor?: number | null; target?: number | null; detail?: Record<string, unknown> }) => void;
 };
 export type Handler = (c: Ctx) => unknown | Promise<unknown>;
-// `open` routes need no sign-in; `image` routes take an image body instead of JSON.
-export type Route = [method: string, pattern: RegExp, handler: Handler, open?: boolean, image?: boolean];
+// The token scope that lets a script use the route under /api/token/ (area null: any token). `when` narrows a rule to some
+// requests, and `handler` answers a token instead of the route's own.
+export type TokenRule = { area: keyof Scopes | null; level: 'see' | 'change'; when?: (u: URL) => boolean; handler?: Handler };
+// Who may use a route and what it takes are written on it: `open` needs no sign-in, `image` takes an image body
+// instead of JSON, and a route without a `token` rule is closed to tokens.
+export type Route = [method: string, pattern: RegExp, handler: Handler, opts?: { open?: true; image?: true; token?: TokenRule | TokenRule[] }];
 
 // `net` is injectable so tests never touch the network.
 // `env` is injectable too: PUBLIC_URL, OIDC_*, TRUST_PROXY, SESSION_DAYS, AUDIT_* come from it.
@@ -106,20 +110,20 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
           tokenThrottle.gate(ip); tokenThrottle.fail(ip); // its own pauses, so an old script never locks anyone out of sign-in
           throw new HttpError(401, 'invalid, expired or revoked token');
         }
-        const a = allowed(tok, req.method, url.pathname, url);
-        if (!a.entry) {
+        const a = allowed(tok, route[3]?.token, url);
+        if (!a.rule) {
           record(db, env, 'token.refused', { actor: tok.user.id, ip, detail: { token: tok.token.id, method: req.method, path: rawUrl.pathname } });
-          throw new HttpError(403, a.need ? `this token needs ${a.need[2]}: ${a.need[3]} access` : 'tokens cannot use this route');
+          throw new HttpError(403, a.need ? `this token needs ${a.need.area}: ${a.need.level} access` : 'tokens cannot use this route');
         }
-        tokenHandler = a.entry[4]?.handler;
+        tokenHandler = a.rule.handler;
       } else if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) throw new HttpError(403, 'cross-site request refused');
       const s = viaToken ? null : sessionFrom(session.secret, req.headers.get('cookie') ?? '', secure);
       const user = tok?.user ?? ((s && db.prepare('SELECT id, name, role FROM users WHERE id = ? AND removed = 0 AND session_version = ?').get(s.uid, s.ver)) as Ctx['user'] || null);
-      if (!user && !route[3]) throw new HttpError(401, 'login required');
+      if (!user && !route[3]?.open) throw new HttpError(401, 'login required');
       let body: any = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') {
         const type = (req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-        if (route[4]) {
+        if (route[3]?.image) {
           if (!type.startsWith('image/')) throw new HttpError(415, 'send an image');
           body = new Uint8Array(await req.arrayBuffer());
         } else {

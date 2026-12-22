@@ -75,7 +75,7 @@ export const oidcRoutes: Route[] = [
   ['GET', /^\/api\/auth\/oidc\/start$/, async (c) => {
     try { return new Response(null, { status: 302, headers: { location: await begin(c, false) } }); }
     catch (e) { if (e instanceof HttpError && e.status === 502) return refuse(c, e.message); throw e; }
-  }, true],
+  }, { open: true }],
   ['POST', /^\/api\/auth\/oidc\/link$/, async (c) => ({ url: await begin(c, true) })],
   ['GET', /^\/api\/auth\/oidc\/callback$/, async (c) => {
     const o = c.oidc;
@@ -97,7 +97,7 @@ export const oidcRoutes: Route[] = [
       return refuse(c, 'Sign-in failed. Please try again.');
     }
     return finish(c, o, claims, flow.linkUserId);
-  }, true],
+  }, { open: true }],
 ];
 
 function finish(c: Ctx, o: Oidc, claims: Record<string, unknown>, linkUserId: number | null) {

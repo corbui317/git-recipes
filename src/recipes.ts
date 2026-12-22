@@ -49,7 +49,7 @@ export const recipeRoutes: Route[] = [
       try { storeCover(c, id, (await safeFetch(c.net, imageUrl, 5_000_000)).body); } catch {}
     }
     return { id, __status: 201 };
-  }],
+  }, { token: { area: 'recipes', level: 'change' } }],
   ['GET', /^\/api\/recipes$/, (c) => {
     const q = c.url.searchParams;
     const lc = (x: string | null) => (x ?? '').toLowerCase();
@@ -68,7 +68,7 @@ export const recipeRoutes: Route[] = [
       const total = content.prepMinutes == null && content.cookMinutes == null ? null : (content.prepMinutes ?? 0) + (content.cookMinutes ?? 0);
       return [{ id: r.id, title: content.title, categoryId: r.category_id, categoryName: r.category_name, tags, ownerName: r.owner_name, totalMinutes: total, coverAt: r.cover_at, favourite: mine.has(r.id) }];
     });
-  }],
+  }, { token: [{ area: 'recipes', level: 'see' }, { area: 'favourites', level: 'see', when: (u) => u.searchParams.get('favourites') === '1' }] }],
   ['GET', /^\/api\/recipes\/(\d+)$/, (c) => {
     const r = openRecipe(c, 'see');
     const branch = history.line(c.db, r.id, c.url.searchParams.get('branch'));
@@ -83,36 +83,36 @@ export const recipeRoutes: Route[] = [
       contributors: c.db.prepare('SELECT u.id, u.name FROM contributors k JOIN users u ON u.id = k.user_id WHERE k.recipe_id = ? AND u.removed = 0 ORDER BY u.name').all(r.id),
       fork: forkInfo(c, r), canEdit: canEdit(c, r), canManage: canManage(c, r), version: versionOut(v, false), content: scaled(c, v.content),
     };
-  }],
+  }, { token: { area: 'recipes', level: 'see' } }],
   ['PUT', /^\/api\/recipes\/(\d+)$/, (c) => {
     const r = openRecipe(c, 'edit');
     const branchId = history.line(c.db, r.id, c.body.branch, true);
     return { versionId: history.save(c.db, { recipeId: r.id, branchId, content: normalize(c.body.content), note: c.body.note, authorId: c.user!.id }) };
-  }],
+  }, { token: { area: 'recipes', level: 'change' } }],
   ['GET', /^\/api\/recipes\/(\d+)\/versions$/, (c) => {
     const r = openRecipe(c, 'see');
     return history.list(c.db, r.id, history.line(c.db, r.id, c.url.searchParams.get('branch'))).map((v) => versionOut(v, false));
-  }],
+  }, { token: { area: 'recipes', level: 'see' } }],
   ['GET', /^\/api\/recipes\/(\d+)\/tree$/, (c) => {
     const r = openRecipe(c, 'see'), p = c.url.searchParams;
     return history.tree(c.db, r.id, wholeNumber(p, 'before'), Math.min(Math.max(wholeNumber(p, 'limit') ?? 50, 1), 50));
-  }],
+  }, { token: { area: 'recipes', level: 'see' } }],
   ['GET', /^\/api\/recipes\/(\d+)\/versions\/(\d+)$/, (c) => {
     const r = openRecipe(c, 'see');
     const v = history.get(c.db, r.id, c.params[1]);
     return { ...versionOut(v), content: scaled(c, v.content) };
-  }],
+  }, { token: { area: 'recipes', level: 'see' } }],
   ['POST', /^\/api\/recipes\/(\d+)\/restore$/, (c) => {
     const r = openRecipe(c, 'edit');
     const branchId = history.line(c.db, r.id, c.body.branch, true);
     const content = history.get(c.db, r.id, c.body.versionId).content;
     return { versionId: history.save(c.db, { recipeId: r.id, branchId, content, note: c.body.note, authorId: c.user!.id }) };
-  }],
+  }, { token: { area: 'recipes', level: 'change' } }],
   ['GET', /^\/api\/recipes\/(\d+)\/compare$/, (c) => {
     const r = openRecipe(c, 'see');
     const q = c.url.searchParams;
     return { changes: compare(history.get(c.db, r.id, q.get('from')).content, history.get(c.db, r.id, q.get('to')).content) };
-  }],
+  }, { token: { area: 'recipes', level: 'see' } }],
   ['PUT', /^\/api\/recipes\/(\d+)\/contributors\/(\d+)$/, (c) => {
     const r = openRecipe(c, 'manage');
     if (!c.db.prepare('SELECT 1 FROM users WHERE id = ? AND removed = 0').get(Number(c.params[1]))) throw new HttpError(404, 'cook not found');
@@ -133,14 +133,14 @@ export const recipeRoutes: Route[] = [
     const r = openRecipe(c, 'edit');
     const id = history.startBranch(c.db, r.id, c.body.name, c.user!.id);
     return { id, __status: 201 };
-  }],
+  }, { token: { area: 'recipes', level: 'change' } }],
   ['DELETE', /^\/api\/recipes\/(\d+)\/branches\/(\d+)$/, (c) => {
     const r = openRecipe(c, 'edit');
     history.dropBranch(c.db, r.id, c.params[1]); // cascades to its Versions and whatever pointed at them
     tidyShopping(c.db);
   }],
-  ['GET', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => integrate.preview(branchIncoming(c))],
-  ['POST', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => integrate.commit(c.db, branchIncoming(c), c.user!.id, c.body.choices, c.body.note)],
+  ['GET', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => integrate.preview(branchIncoming(c)), { token: { area: 'recipes', level: 'see' } }],
+  ['POST', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => integrate.commit(c.db, branchIncoming(c), c.user!.id, c.body.choices, c.body.note), { token: { area: 'recipes', level: 'change' } }],
   ['POST', /^\/api\/recipes\/(\d+)\/fork$/, (c) => {
     const orig = openRecipe(c, 'see');
     const head = history.head(c.db, orig.id);
@@ -153,9 +153,9 @@ export const recipeRoutes: Route[] = [
       return id;
     });
     return { id, __status: 201 };
-  }],
-  ['GET', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.preview(pullIncoming(c))],
-  ['POST', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.commit(c.db, pullIncoming(c), c.user!.id, c.body.choices, c.body.note)],
+  }, { token: { area: 'recipes', level: 'change' } }],
+  ['GET', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.preview(pullIncoming(c)), { token: { area: 'recipes', level: 'see' } }],
+  ['POST', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.commit(c.db, pullIncoming(c), c.user!.id, c.body.choices, c.body.note), { token: { area: 'recipes', level: 'change' } }],
   ['PUT', /^\/api\/recipes\/(\d+)\/labels$/, (c) => {
     const r = openRecipe(c, 'edit');
     const { categoryId, tags } = c.body;
@@ -172,7 +172,7 @@ export const recipeRoutes: Route[] = [
       for (const t of tags) c.db.prepare('INSERT OR IGNORE INTO tags (recipe_id, tag) VALUES (?, ?)').run(r.id, t.trim());
     }
     });
-  }],
+  }, { token: { area: 'recipes', level: 'change' } }],
   ['GET', /^\/api\/recipes\/(\d+)\/export$/, (c) => {
     const r = openRecipe(c, 'see');
     const category = c.db.prepare('SELECT name FROM categories WHERE id = ?').get(r.category_id) as any;
@@ -189,7 +189,7 @@ export const recipeRoutes: Route[] = [
     return new Response(JSON.stringify(body, null, 2), {
       headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="recipe-${r.id}.json"` },
     });
-  }],
+  }, { token: { area: 'recipes', level: 'see' } }],
 ];
 
 function branchIncoming(c: Ctx) {

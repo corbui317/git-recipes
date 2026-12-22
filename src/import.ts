@@ -155,5 +155,5 @@ export const importRoutes: Route[] = [
     const found = recipeFromHtml(new TextDecoder().decode(body));
     if (!found) throw new HttpError(422, "Couldn't read a recipe from this page");
     return { ...found, source: c.body.url };
-  }],
+  }, { token: { area: 'recipes', level: 'change' } }],
 ];

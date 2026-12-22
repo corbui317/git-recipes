@@ -10,8 +10,8 @@ export const isFavourite = (db: DatabaseSync, userId: number, recipeId: number) 
 export const favouriteRoutes: Route[] = [
   ['PUT', /^\/api\/recipes\/(\d+)\/favourite$/, (c) => {
     c.db.prepare('INSERT OR IGNORE INTO favourites (user_id, recipe_id) VALUES (?, ?)').run(c.user!.id, openRecipe(c, 'see').id);
-  }],
+  }, { token: { area: 'favourites', level: 'change' } }],
   ['DELETE', /^\/api\/recipes\/(\d+)\/favourite$/, (c) => {
     c.db.prepare('DELETE FROM favourites WHERE user_id = ? AND recipe_id = ?').run(c.user!.id, openRecipe(c, 'see').id);
-  }],
+  }, { token: { area: 'favourites', level: 'change' } }],
 ];

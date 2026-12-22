@@ -97,7 +97,7 @@ export const authRoutes: Route[] = [
     startSession(c, id);
     c.audit('auth.signup', { actor: id, detail: { role } });
     return { id, name: n, role, __status: 201 };
-  }, true],
+  }, { open: true }],
   ['POST', /^\/api\/login$/, async (c) => {
     const { name, password } = c.body;
     if (typeof name !== 'string' || typeof password !== 'string') throw new HttpError(400, 'name and password required');
@@ -120,17 +120,17 @@ export const authRoutes: Route[] = [
     startSession(c, u.id);
     c.audit('auth.login.ok', { actor: u.id });
     return { id: u.id, name: u.name, role: u.role };
-  }, true],
+  }, { open: true }],
   ['POST', /^\/api\/logout$/, (c) => {
     clearCookies(c);
     if (c.user) c.audit('auth.logout');
-  }, true],
+  }, { open: true }],
   ['POST', /^\/api\/logout-all$/, (c) => {
     endSessions(c.db, c.user!.id);
     clearCookies(c);
     c.audit('auth.logout_all');
   }],
-  ['GET', /^\/api\/me$/, (c) => me(c)],
+  ['GET', /^\/api\/me$/, (c) => me(c), { token: { area: null, level: 'see', handler: (c) => ({ id: c.user!.id, name: c.user!.name, scopes: c.token!.scopes }) } }],
   ['PATCH', /^\/api\/me$/, (c) => {
     const { name, email, theme } = c.body, id = c.user!.id;
     if (theme !== undefined) {
@@ -169,7 +169,7 @@ export const authRoutes: Route[] = [
     startSession(c, id);
     c.audit('auth.password.change');
   }],
-  ['GET', /^\/api\/reset\/([0-9a-f]+)$/, (c) => ({ name: resetTarget(c, c.params[0]).name }), true],
+  ['GET', /^\/api\/reset\/([0-9a-f]+)$/, (c) => ({ name: resetTarget(c, c.params[0]).name }), { open: true }],
   ['POST', /^\/api\/reset\/([0-9a-f]+)$/, async (c) => {
     const u = resetTarget(c, c.params[0]);
     const pw = await hash(checkPolicy(c.body.password));
@@ -183,7 +183,7 @@ export const authRoutes: Route[] = [
     if (!canUsePassword(c, u.role)) return { signedIn: false };
     startSession(c, u.id);
     return { signedIn: true, id: u.id, name: u.name, role: u.role };
-  }, true],
+  }, { open: true }],
   ['GET', /^\/api\/auth\/config$/, (c) => ({ password: passwordLoginOn(c), oidc: c.oidc ? { label: c.oidc.cfg.label } : null,
-    firstSignup: noCooks(c.db), passkeys: !!rpOf(c.env) }), true],
+    firstSignup: noCooks(c.db), passkeys: !!rpOf(c.env) }), { open: true }],
 ];

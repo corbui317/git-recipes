@@ -28,22 +28,22 @@ const dateOf = (v: unknown) => {
 };
 
 export const cookLogRoutes: Route[] = [
-  ['GET', /^\/api\/recipes\/(\d+)\/cooklog$/, (c) => logOut(c, openRecipe(c, 'see').id)],
+  ['GET', /^\/api\/recipes\/(\d+)\/cooklog$/, (c) => logOut(c, openRecipe(c, 'see').id), { token: { area: 'cooklog', level: 'see' } }],
   ['POST', /^\/api\/recipes\/(\d+)\/cooklog$/, (c) => {
     const r = openRecipe(c, 'see');
     const note = noteOf(c.body.note), date = dateOf(c.body.date);
     const v = c.body.versionId == null ? history.head(c.db, r.id) : history.get(c.db, r.id, c.body.versionId);
     const id = Number(c.db.prepare('INSERT INTO cook_log (recipe_id, version_id, user_id, date, note) VALUES (?,?,?,?,?)').run(r.id, v.id, c.user!.id, date, note).lastInsertRowid);
     return { id, __status: 201 };
-  }],
+  }, { token: { area: 'cooklog', level: 'change' } }],
   ['PUT', /^\/api\/recipes\/(\d+)\/cooklog\/(\d+)$/, (c) => {
     const e = entry(c);
     if (e.user_id !== c.user!.id) throw new HttpError(403, 'only the Cook who wrote it can edit an entry');
     c.db.prepare('UPDATE cook_log SET note = ?, date = ? WHERE id = ?').run(noteOf(c.body.note), c.body.date === undefined ? e.date : dateOf(c.body.date), e.id);
-  }],
+  }, { token: { area: 'cooklog', level: 'change' } }],
   ['DELETE', /^\/api\/recipes\/(\d+)\/cooklog\/(\d+)$/, (c) => {
     const e = entry(c);
     if (e.user_id !== c.user!.id && c.user!.role !== 'admin') throw new HttpError(403, 'only the Cook who wrote it, or an Admin, can delete an entry');
     c.db.prepare('DELETE FROM cook_log WHERE id = ?').run(e.id);
-  }],
+  }, { token: { area: 'cooklog', level: 'change' } }],
 ];
