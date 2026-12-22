@@ -3,7 +3,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { HttpError, LIMIT, bad, text } from './http.ts';
 import { tx } from './db.ts';
-import type { Content } from './recipes.ts';
+import type { Content } from './content.ts';
 
 export type Version = {
   id: number; n: number; recipeId: number; branchId: number | null; branchName: string | null;

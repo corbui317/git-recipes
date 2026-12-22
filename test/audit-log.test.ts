@@ -13,7 +13,7 @@ const recent = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString(
 
 test('every audit kind recorded in src/ has a label', () => {
   const found = new Set<string>();
-  for (const f of readdirSync('src')) for (const m of readFileSync('src/' + f, 'utf8').matchAll(/'((?:auth|admin|token|owner)\.[a-z.]+)'/g)) found.add(m[1]);
+  for (const f of readdirSync('src')) for (const m of readFileSync('src/' + f, 'utf8').matchAll(/'((?:auth|admin|token|owner)\.[a-z._]+)'/g)) found.add(m[1]);
   const missing = [...found].filter((k) => !KINDS[k]);
   assert.deepEqual(missing, []);
   assert.equal(labelOf('made.up.kind'), 'made.up.kind');

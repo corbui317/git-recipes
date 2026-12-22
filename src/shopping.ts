@@ -5,7 +5,7 @@ import { HttpError, LIMIT, bad, noteOf } from './http.ts';
 import { tx } from './db.ts';
 import type { Ctx, Route } from './app.ts';
 import * as history from './history.ts';
-import { loadRecipe } from './recipes.ts';
+import { openRecipe } from './access.ts';
 
 const lineKey = (i: any) => (i.qty == null ? 'text:' + [i.text, i.item].filter(Boolean).join(' ').toLowerCase() : `${i.item.toLowerCase()}|${i.unit ?? ''}`);
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -65,7 +65,7 @@ export function clearTicked(db: DatabaseSync, userId: number) {
 export const shoppingRoutes: Route[] = [
   ['GET', /^\/api\/shopping$/, (c) => viewList(c.db, c.user!.id)],
   ['POST', /^\/api\/shopping\/recipes$/, (c) => {
-    const r = loadRecipe(c, c.body.recipeId);
+    const r = openRecipe(c, 'see', c.body.recipeId);
     return { id: addRecipe(c.db, c.user!.id, r.id, c.body.servings, c.body.branchId), __status: 201 };
   }],
   ['DELETE', /^\/api\/shopping\/recipes\/(\d+)$/, (c) => removeRecipe(c.db, c.user!.id, Number(c.params[0]))],

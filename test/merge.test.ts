@@ -83,3 +83,18 @@ test('only the Owner or a Contributor can merge', async () => {
   await bob.post('/api/signup', { name: 'bob', password: 'pw-good-pass1', invite: inv });
   assert.equal((await bob.post(`/api/recipes/${id}/branches/${bid}/merge`, { note: 'm' })).status, 403);
 });
+
+test('a choice other than ours, theirs or empty answers 400 and saves nothing', async () => {
+  const { admin, id, bid, base, save } = await scene();
+  await save({ ...base, notes: 'branch' }, bid);
+  await save({ ...base, notes: 'main' });
+  const url = `/api/recipes/${id}/branches/${bid}/merge`;
+  for (const choices of [{ notes: 'keep mine' }, { notes: 'OURS' }, { notes: 1 }, ['ours'], 'ours'])
+    assert.equal((await admin.post(url, { note: 'm', choices })).status, 400, JSON.stringify(choices));
+  for (const choices of [null, {}, { notes: '' }]) {
+    const r = await admin.post(url, { note: 'm', choices });
+    assert.equal(r.status, 409, JSON.stringify(choices));
+    assert.deepEqual(r.body.conflicts, ['notes']);
+  }
+  assert.equal((await admin.get('/api/recipes/' + id)).body.version.n, 2);
+});
