@@ -18,7 +18,7 @@ export function BranchesTab({ r, id, merged, reload }: { r: RecipeFull; id: stri
     setChoices(Object.fromEntries(m.changes.map((c: Change) => [c.key, c.conflict ? '' : 'theirs'])));
     setInc({ url, changes: m.changes });
   });
-  const name = r.branches.find((b) => b.id === r.branch)?.name;
+  const branchName = r.branches.find((b) => b.id === r.branch)?.name;
   return (
     <>
       <h2>Branches</h2>
@@ -30,7 +30,7 @@ export function BranchesTab({ r, id, merged, reload }: { r: RecipeFull; id: stri
           <button onClick={() => run(async () => { const name = prompt('Branch name'); if (name) nav(`/recipe/${id}?branch=${(await api('POST', `/recipes/${id}/branches`, { name })).id}&tab=branches`); })}>Start branch</button>
           {r.branch && <><button onClick={() => resolve(`/recipes/${id}/branches/${r.branch}/merge`)}>Merge branch</button>
             <button onClick={() => run(async () => {
-              if (!confirm(`Throw away the branch "${name}"? Its Versions and Cook log entries are deleted too.`)) return;
+              if (!confirm(`Throw away the branch "${branchName}"? Its Versions and Cook log entries are deleted too.`)) return;
               await api('DELETE', `/recipes/${id}/branches/${r.branch}`); nav(`/recipe/${id}`);
             })}>Throw away branch</button></>}
           {f && !f.originalDeleted && f.newVersions > 0 && <button onClick={() => resolve(`/recipes/${id}/pull`)}>Pull from Original</button>}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, coverUrl, exportUrl } from '../lib/api';
 import { useAct, useLoad } from '../hooks';
@@ -25,6 +25,7 @@ function RecipePage({ id }: { id: string }) {
   const { data: r, error, reload } = useLoad(() => api<RecipeFull>('GET', `/recipes/${id}?${keep}`), [id, String(keep)]);
   const { msg, run } = useAct(reload);
   const [sv, setSv] = useState<string>();
+  useEffect(() => setSv(undefined), [branch]); // another Branch has its own Servings
   if (!r) return <Waiting error={error} />;
   const c = r.content, f = r.fork, merged = r.branches.find((b) => b.id === r.branch)?.merged;
   const tabs: [string, string][] = [['history', 'History'], ['compare', 'Compare'], ['branches', 'Branches'], ['log', 'Cook log'], ...(r.canEdit ? [['settings', 'Settings'] as [string, string]] : [])];

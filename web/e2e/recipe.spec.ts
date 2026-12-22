@@ -32,9 +32,11 @@ test('incoming changes close with their Branch, and throwing one away asks first
   await page.getByRole('button', { name: 'Merge branch' }).click();
   await expect(page.getByRole('heading', { name: 'Incoming changes' })).toBeVisible();
 
+  await page.getByLabel('Servings').fill('8');
   await page.getByRole('combobox').selectOption(String(two));
   await expect(page).toHaveURL(new RegExp(`branch=${two}`));
   await expect(page.getByRole('heading', { name: 'Incoming changes' })).toHaveCount(0);
+  await expect(page.getByLabel('Servings')).toHaveValue('4');
 
   const throwAway = page.getByRole('button', { name: 'Throw away branch' });
   page.once('dialog', (d) => { expect(d.message()).toContain('Versions and Cook log entries'); d.dismiss(); });
