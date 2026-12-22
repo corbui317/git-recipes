@@ -38,7 +38,7 @@ export function Log() {
   const more = () => {
     if (loading.current || !res?.next) return;
     loading.current = true; const g = gen.current, before = res.next;
-    api<Res>('GET', url(before)).then((r) => { if (g === gen.current) { setRes({ ...res, next: r.next }); setEvents((old) => [...old, ...r.events.filter((e) => !old.some((o) => o.id === e.id))]); } loading.current = false; }, (e) => { loading.current = false; if (g === gen.current) setError(loadFailed(e)); });
+    api<Res>('GET', url(before)).then((r) => { if (g === gen.current) { setError(''); setRes({ ...res, next: r.next }); setEvents((old) => [...old, ...r.events.filter((e) => !old.some((o) => o.id === e.id))]); } loading.current = false; }, (e) => { loading.current = false; if (g === gen.current) setError(loadFailed(e)); });
   };
   const pick = (name: string, days: number | null) => { setQuick(name); setTo(''); setFrom(days === null ? '' : local(new Date(Date.now() - days * 86_400_000))); };
 

@@ -8,7 +8,7 @@ type State = { me: Me | null | undefined; down: boolean; refresh: () => Promise<
 export const useStore = create<State>((set) => ({
   me: undefined,
   down: false,
-  setMe: (me) => set({ me }),
+  setMe: (me) => set({ me, down: false }),
   refresh: async () => {
     try {
       const me = await api<Me>('GET', '/me');
