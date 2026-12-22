@@ -33,7 +33,8 @@ export function parseIngredient(line: string) {
   if (r) return { item: r[2], text: r[1] };
   const m = SINGLE.exec(l);
   const qty = m ? num(m[1]) : 0;
-  if (m && qty > 0 && Number.isFinite(qty)) return { item: m[3], qty, unit: m[2]?.replace(/[\s.]/g, '').toLowerCase() ?? null };
+  // "500g/1lb" is two amounts, so the line stays whole.
+  if (m && qty > 0 && Number.isFinite(qty) && !/^[/⁄]/.test(m[3])) return { item: m[3], qty, unit: m[2]?.replace(/[\s.]/g, '').toLowerCase() ?? null };
   const w = /^((?:a|an|some)?\s*(?:pinch|dash|handful|splash|knob|drizzle)(?:es)?)\s+of\s+(.+)$/i.exec(l);
   if (w) return { item: w[2], text: w[1].trim() };
   return { item: l };

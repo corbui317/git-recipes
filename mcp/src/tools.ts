@@ -62,10 +62,10 @@ export function registerTools(server: McpServer, api: Api) {
 
   tool('fork_recipe', 'Fork a Recipe into your own copy. Needs recipes: change.', { recipe_id: id }, (a) => api('POST', `/recipes/${a.recipe_id}/fork`, {}));
 
-  tool('start_branch', 'Start a Branch of a Recipe to try changes without touching Main. Needs recipes: change.',
+  tool('start_branch', 'Start a Branch of a Recipe to try changes without touching the Main line. Needs recipes: change.',
     { recipe_id: id, name: z.string() }, (a) => api('POST', `/recipes/${a.recipe_id}/branches`, { name: a.name }));
 
-  tool('merge_branch', 'Merge a Branch into Main. Without choices it only previews; if there are Conflicts, call again with a choice for each. Needs recipes: change to merge, recipes: see to preview.',
+  tool('merge_branch', 'Merge a Branch into the Main line. Without choices it only previews; if there are Conflicts, call again with a choice for each. Needs recipes: change to merge, recipes: see to preview.',
     { recipe_id: id, branch_id: id, commit: z.boolean().optional().describe('true to merge; false or missing previews'), note: z.string().optional(), choices },
     (a) => a.commit ? api('POST', `/recipes/${a.recipe_id}/branches/${a.branch_id}/merge`, { note: a.note ?? 'Merged branch', choices: a.choices }) : api('GET', `/recipes/${a.recipe_id}/branches/${a.branch_id}/merge`));
 

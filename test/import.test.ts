@@ -120,3 +120,7 @@ test('a download that stops, times out or has no body answers 502', async () => 
     assert.equal(r.body.error, "couldn't load that page", path);
   }
 });
+
+test('two amounts joined by a slash stay whole as text', () => {
+  for (const l of ['500g/1lb beef', '1 cup/240ml milk']) assert.deepEqual(parseIngredient(l), { item: l });
+});

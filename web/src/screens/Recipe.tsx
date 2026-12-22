@@ -58,7 +58,7 @@ function RecipePage({ id }: { id: string }) {
           </div>
         </div>
       </div>
-      <Msg text={msg} />
+      <Msg text={msg || error} />
       <Page c={c} />
       <div className="tabs noprint">{tabs.map(([k, t]) => <Link key={k} className={k === tab ? 'on' : ''} to={link({ tab: k })}>{t}</Link>)}</div>
       <div className="panel" id="panel">
