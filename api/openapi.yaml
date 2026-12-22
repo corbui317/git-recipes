@@ -371,7 +371,7 @@ paths:
         '200': { description: OK }
         default: { $ref: '#/components/responses/Error' }
     post:
-      summary: "Merge a Branch into Main. Body choices: each Conflict is ours or theirs; anything else but empty is 400."
+      summary: "Merge a Branch into the Main line. Body choices: each Conflict is ours or theirs; anything else but empty is 400."
       tags: [Cook]
       security: [{ session: [] }]
       requestBody: { content: { application/json: { schema: { type: object } } } }
@@ -768,7 +768,7 @@ paths:
         '200': { description: OK }
         default: { $ref: '#/components/responses/Error' }
     post:
-      summary: "Merge a Branch into Main. Body choices: each Conflict is ours or theirs; anything else but empty is 400."
+      summary: "Merge a Branch into the Main line. Body choices: each Conflict is ours or theirs; anything else but empty is 400."
       tags: [Token]
       security: [{ bearer: [] }]
       x-token-scope: [recipes:change]
