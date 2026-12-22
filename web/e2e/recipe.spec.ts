@@ -52,3 +52,19 @@ test('a missing recipe shows the error', async ({ page }) => {
   await page.goto('/#/recipe/999999');
   await expect(page.getByRole('status')).toHaveText(/not found/i);
 });
+
+test('a save beaten by another keeps what was typed and offers Save anyway', async ({ page }) => {
+  await signIn(page);
+  const id = await makeRecipe(page, 'Scones');
+  await page.goto(`/#/edit/${id}`);
+  await page.getByPlaceholder('Title').fill('My scones');
+  await page.getByPlaceholder('Change note').fill('rename');
+  // someone else saves while the editor is open
+  await page.evaluate(async (id) => fetch(`/api/recipes/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: 'first', content: { title: 'Their scones', servings: 4, ingredients: [], steps: [] } }) }), id);
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('amy saved a newer version')).toBeVisible();
+  await expect(page.getByPlaceholder('Title')).toHaveValue('My scones');
+  await page.getByRole('button', { name: 'Save anyway' }).click();
+  await expect(page.getByRole('heading', { name: 'My scones' })).toBeVisible();
+});

@@ -41,6 +41,6 @@ The server keeps no sessions, data or secrets. It checks the token with the API 
 | `show_shopping_list` / `add_to_shopping_list` | Shopping: See / Change |
 | `list_favourites` / `add_favourite`, `remove_favourite` | Favourites: See / Change |
 
-When editing, each existing Ingredient and Step keeps its `id` if it is sent back, so Comparison, Merge and Pull still match it. A Conflict choice in a Merge or Pull is `ours` (keep what the Recipe has) or `theirs` (take the incoming change). `log_cook` needs a note.
+When editing, each existing Ingredient and Step keeps its `id` if it is sent back, so Comparison, Merge and Pull still match it. A Conflict choice in a Merge or Pull is `ours` (keep what the Recipe has) or `theirs` (take the incoming change). `log_cook` needs a note. `edit_recipe` needs `version_id`, the Version the edit started from (`version.id` from `get_recipe` on the same Branch, or `versionId` from your last save), and is refused if someone saved after it.
 
 A tool the token can't use answers with an error that names the access it needs. Deleting recipes, contributors, Settings and admin actions are not available through tokens, so Claude can't do them.
