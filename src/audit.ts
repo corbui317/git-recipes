@@ -1,7 +1,7 @@
 // The activity log: who did what, never what they typed. Emails are masked and tokens never appear.
 import type { DatabaseSync } from 'node:sqlite';
 import { requireAdmin } from './auth.ts';
-import { HttpError } from './http.ts';
+import { HttpError, wholeNumber } from './http.ts';
 import type { Route } from './app.ts';
 import { AUDIT_TYPES, KINDS, labelOf, type AuditType } from './auditKinds.ts';
 
@@ -19,11 +19,7 @@ export function record(db: DatabaseSync, env: Record<string, string | undefined>
 export const auditRoutes: Route[] = [
   ['GET', /^\/api\/audit$/, (c) => {
     requireAdmin(c);
-    const p = c.url.searchParams, num = (k: string) => {
-      const v = p.get(k); if (v === null || v === '') return null;
-      if (!/^\d+$/.test(v)) throw new HttpError(400, `${k} must be a whole number`);
-      return Number(v);
-    };
+    const p = c.url.searchParams, num = (k: string) => wholeNumber(p, k);
     const limit = Math.min(Math.max(num('limit') ?? 50, 1), 200), before = num('before'), cook = num('cook');
     const type = p.get('type'), q = (p.get('q') ?? '').trim(), from = p.get('from'), to = p.get('to');
     if (q.length > 100) throw new HttpError(400, 'Search is at most 100 characters');

@@ -2,7 +2,7 @@
 import { HttpError, bad, noteOf } from './http.ts';
 import type { Ctx, Route } from './app.ts';
 import * as history from './history.ts';
-import { loadRecipe } from './recipes.ts';
+import { openRecipe } from './access.ts';
 
 const logOut = (c: Ctx, recipeId: number) =>
   (c.db.prepare('SELECT e.*, u.name cook FROM cook_log e JOIN users u ON u.id = e.user_id WHERE e.recipe_id = ? ORDER BY e.date DESC, e.id DESC').all(recipeId) as any[]).map((e) => {
@@ -14,7 +14,7 @@ const logOut = (c: Ctx, recipeId: number) =>
     };
   });
 const entry = (c: Ctx) => {
-  const r = loadRecipe(c, c.params[0]);
+  const r = openRecipe(c, 'see');
   const e = c.db.prepare('SELECT * FROM cook_log WHERE id = ? AND recipe_id = ?').get(Number(c.params[1]), r.id) as any;
   if (!e) throw new HttpError(404, 'entry not found');
   return e;
@@ -28,9 +28,9 @@ const dateOf = (v: unknown) => {
 };
 
 export const cookLogRoutes: Route[] = [
-  ['GET', /^\/api\/recipes\/(\d+)\/cooklog$/, (c) => logOut(c, loadRecipe(c, c.params[0]).id)],
+  ['GET', /^\/api\/recipes\/(\d+)\/cooklog$/, (c) => logOut(c, openRecipe(c, 'see').id)],
   ['POST', /^\/api\/recipes\/(\d+)\/cooklog$/, (c) => {
-    const r = loadRecipe(c, c.params[0]);
+    const r = openRecipe(c, 'see');
     const note = noteOf(c.body.note), date = dateOf(c.body.date);
     const v = c.body.versionId == null ? history.head(c.db, r.id) : history.get(c.db, r.id, c.body.versionId);
     const id = Number(c.db.prepare('INSERT INTO cook_log (recipe_id, version_id, user_id, date, note) VALUES (?,?,?,?,?)').run(r.id, v.id, c.user!.id, date, note).lastInsertRowid);
