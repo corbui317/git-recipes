@@ -1,5 +1,5 @@
 // Pure comparison and three-way merge of recipe content. No database access.
-import type { Content } from './recipes.ts';
+import type { Content } from './content.ts';
 
 export type Change = { key: string; kind: 'added' | 'removed' | 'changed'; from?: unknown; to?: unknown };
 export type MergeChange = Change & { ours?: unknown; conflict: boolean };

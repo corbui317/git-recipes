@@ -34,7 +34,7 @@ flowchart TD
   H --> L[Activity log]
 ```
 
-Routes are a table of method, pattern, handler and an `open` flag. `api/openapi.yaml` documents every route, and a test keeps the two in step.
+Routes are a table of method, pattern, handler and options: `open` (no sign-in), `image` (takes an image body) and the token scope that may use it. `api/openapi.yaml` documents every route, and a test keeps the two in step.
 
 ## Recipe history
 

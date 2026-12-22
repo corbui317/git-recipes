@@ -53,3 +53,12 @@ test('export includes the Cook log and Source but no photo', async () => {
   assert.ok('source' in body);
   assert.ok(!JSON.stringify(body).includes('cover'));
 });
+
+test('a date that does not exist answers 400', async () => {
+  const { cook, id } = await scene();
+  const url = `/api/recipes/${id}/cooklog`;
+  for (const date of ['2026-02-31', '2026-04-31', '2025-02-29', '2026-13-01'])
+    assert.equal((await cook.post(url, { note: 'n', date })).status, 400, date);
+  const { body: { id: e } } = await cook.post(url, { note: 'n', date: '2028-02-29' });
+  assert.equal((await cook.put(`${url}/${e}`, { note: 'n', date: '2026-02-31' })).status, 400);
+});

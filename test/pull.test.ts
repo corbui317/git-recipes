@@ -33,6 +33,7 @@ test('Pull saves one new Version after picking changes and resolving Conflicts',
   assert.deepEqual(preview.conflicts, ['notes']);
   assert.deepEqual(preview.changes.map((c: any) => c.key).sort(), ['notes', 'prepMinutes', 'servings', 'title']);
   assert.equal((await bob.post(url, { note: 'pull' })).status, 409);
+  assert.equal((await bob.post(url, { note: 'pull', choices: { notes: 'mine' } })).status, 400);
   const r = await bob.post(url, { note: 'pulled improvements', choices: { notes: 'ours', servings: 'ours' } });
   assert.equal(r.status, 200);
   const fork = (await bob.get('/api/recipes/' + fid)).body;

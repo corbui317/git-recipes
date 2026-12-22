@@ -148,3 +148,43 @@ test('the http server is stateless, checks the token on every call and refuses f
     assert.equal((t.app.db.prepare('SELECT COUNT(*) n FROM recipes').get() as any).n, 1);
   } finally { srv.close(); }
 });
+
+test('saving the same lines back through Claude keeps their identity', async () => {
+  const { call } = await world();
+  const id = (await call('create_recipe', pancakes())).data.id;
+  const before = (await call('get_recipe', { recipe_id: id })).data;
+  const { ingredients, steps } = before.content;
+  assert.equal((await call('edit_recipe', { recipe_id: id, note: 'same again', ingredients, steps })).error, false);
+  const [v2, v1] = (await call('version_history', { recipe_id: id })).data;
+  assert.deepEqual((await call('compare_versions', { recipe_id: id, from_version_id: v1.id, to_version_id: v2.id })).data.changes, []);
+});
+
+test('a Merge or Pull choice is ours or theirs, and nothing else', async () => {
+  const { call } = await world();
+  const id = (await call('create_recipe', pancakes())).data.id;
+  const br = (await call('start_branch', { recipe_id: id, name: 'oat' })).data.id;
+  const fork = (await call('fork_recipe', { recipe_id: id })).data.id;
+  await call('edit_recipe', { recipe_id: id, branch: br, note: 'b', title: 'Oat pancakes' });
+  await call('edit_recipe', { recipe_id: id, note: 'm', title: 'Fluffy pancakes' });
+  await call('edit_recipe', { recipe_id: fork, note: 'f', title: 'My pancakes' });
+  const title = async (r: number) => (await call('get_recipe', { recipe_id: r })).data.content.title;
+
+  const merge = { recipe_id: id, branch_id: br, commit: true };
+  assert.equal((await call('merge_branch', { ...merge, choices: { title: 'keep mine' } })).error, true);
+  assert.equal((await call('pull_from_original', { recipe_id: fork, commit: true, choices: { title: 'keep mine' } })).error, true);
+  assert.equal(await title(id), 'Fluffy pancakes');
+  assert.equal(await title(fork), 'My pancakes');
+  assert.equal((await call('merge_branch', { ...merge, choices: { title: 'theirs' } })).error, false);
+  assert.equal(await title(id), 'Oat pancakes');
+  assert.equal((await call('pull_from_original', { recipe_id: fork, commit: true, choices: { title: 'ours' } })).error, false);
+  assert.equal(await title(fork), 'My pancakes');
+});
+
+test('the tool descriptions say what the api really accepts', async () => {
+  const { mcp } = await world();
+  const tools = Object.fromEntries((await mcp.listTools()).tools.map((x) => [x.name, x]));
+  assert.ok((tools.log_cook.inputSchema.required as string[]).includes('note'));
+  for (const n of ['merge_branch', 'pull_from_original']) assert.match(JSON.stringify(tools[n].inputSchema), /keep what the Recipe has/);
+  assert.match(JSON.stringify(tools.edit_recipe.inputSchema), /send it back/i);
+  assert.match(tools.list_favourites.description!, /Needs favourites: see\./);
+});

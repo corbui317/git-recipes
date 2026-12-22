@@ -8,7 +8,10 @@ import { join } from 'node:path';
 export function loadSecret(dir: string): Buffer {
   const f = join(dir, 'secret');
   if (!existsSync(f)) writeFileSync(f, randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' });
-  return Buffer.from(readFileSync(f, 'utf8').trim(), 'hex');
+  const hex = readFileSync(f, 'utf8').trim();
+  // Buffer.from stops quietly at the first bad character, so a damaged file would sign with a short or empty key.
+  if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error(`${f} is damaged: it must hold 64 hex characters. Deleting it makes a new one and signs everyone out.`);
+  return Buffer.from(hex, 'hex');
 }
 
 const mac = (secret: Buffer, body: string) => createHmac('sha256', secret).update(body).digest('hex');

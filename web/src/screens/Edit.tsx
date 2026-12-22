@@ -3,8 +3,8 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { api, fetchCover } from '../lib/api';
 import { ingRow, moveRow, stepRow, toContent, type IngRow, type StepRow } from '../lib/recipeForm';
 import { shrink } from '../lib/photo';
-import { useLoad } from '../hooks';
-import { Msg } from '../Shell';
+import { useAct, useLoad } from '../hooks';
+import { Msg, Waiting } from '../Shell';
 import type { Draft, RecipeFull } from '../lib/types';
 
 // Ingredients and Steps are rows with ids that stay with the row.
@@ -28,8 +28,8 @@ function Rows<T extends { id: string }>({ rows, set, render, className }: { rows
 export function Edit() {
   const id = useParams().id, [q] = useSearchParams(), branch = q.get('branch') ?? '';
   const draft = (useLocation().state as { draft?: Draft } | null)?.draft;
-  const { data: r } = useLoad(async () => (id ? api<RecipeFull>('GET', `/recipes/${id}${branch ? `?branch=${branch}` : ''}`) : null), [id, branch]);
-  if (r === undefined) return null;
+  const { data: r, error } = useLoad(async () => (id ? api<RecipeFull>('GET', `/recipes/${id}${branch ? `?branch=${branch}` : ''}`) : null), [id, branch]);
+  if (r === undefined) return <Waiting error={error} />;
   return <Form r={r} draft={draft} />;
 }
 
@@ -39,13 +39,14 @@ function Form({ r, draft }: { r: RecipeFull | null; draft?: Draft }) {
   const [f, setF] = useState({ title: c.title, prep: String(c.prepMinutes ?? ''), cook: String(c.cookMinutes ?? ''), servings: String(c.servings), notes: c.notes ?? '', note: '' });
   const [ings, setIngs] = useState<IngRow[]>(() => (c.ingredients.length ? c.ingredients : [{} as any]).map(ingRow));
   const [steps, setSteps] = useState<StepRow[]>(() => (c.steps.length ? c.steps : [{} as any]).map(stepRow));
-  const [msg, setMsg] = useState('');
+  const { msg, run, form } = useAct();
+  const [saving, setSaving] = useState(false);
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const on = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
+  const save = form(() => {
+    setSaving(true);
+    return run(async () => {
       const content = toContent(f, ings, steps);
       const nid = r ? r.id : (await api('POST', '/recipes', { ...content, ...(draft ? { source: draft.source, imageUrl: draft.imageUrl } : {}) })).id;
       if (r) await api('PUT', `/recipes/${nid}`, { content, note: f.note, branch: r.branch || undefined });
@@ -55,8 +56,8 @@ function Form({ r, draft }: { r: RecipeFull | null; draft?: Draft }) {
         try { const got = await fetchCover(nid); if (got) await api('PUT', `/recipes/${nid}/cover`, await shrink(got), 'image/jpeg'); } catch { /* keep the photo as fetched */ }
       }
       nav(`/recipe/${nid}${r?.branch ? '?branch=' + r.branch : ''}`);
-    } catch (err: any) { setMsg(err.message); }
-  };
+    }).then((ok) => ok || setSaving(false));
+  });
   return (
     <>
       <h1>{r ? 'Edit' : draft ? 'Check the imported' : 'New'} recipe</h1>
@@ -79,7 +80,7 @@ function Form({ r, draft }: { r: RecipeFull | null; draft?: Draft }) {
         <button type="button" onClick={() => setSteps([...steps, stepRow()])}>+ Step</button>
         <textarea name="notes" placeholder="Notes" value={f.notes} onChange={on('notes')} />
         {r && <input name="note" placeholder="Change note" value={f.note} onChange={on('note')} required />}
-        <button className="primary">Save</button>
+        <button className="primary" disabled={saving}>Save</button>
         <Msg text={msg} />
       </form>
     </>

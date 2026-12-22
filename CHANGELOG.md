@@ -2,6 +2,19 @@
 
 Versions follow [SemVer](https://semver.org). Releases are tagged `vMAJOR.MINOR.PATCH`.
 
+## Unreleased
+
+- **Importing:** fractions ("1/2", "1½"), comma decimals ("1,5 dl") and ranges ("2-3 cloves") come through right, and a page that fails to download says so.
+- **Claude (MCP):** edits keep each Ingredient's and Step's history, a mistyped Conflict choice is refused, and a Cook log entry asks for its note.
+- **Opening the app:** if the server can't be reached you're offered Retry instead of a sign-in page, and saving after your session expires keeps what you typed.
+- **Recipe page:** each recipe opens fresh, incoming changes belong to the Branch on screen, throwing away a Branch asks first, and a missing recipe says so.
+- **Cooking and editing:** Cook mode lets you retype Servings, Save works once per press, search matches what you last typed, and screens show why they could not load.
+- **Today** is your own date, and old error messages clear once something works.
+- **Dark mode** covers date pickers and scrollbars, and a changed app icon shows after a deploy.
+- **Admins:** "signed out everywhere" and "made an Admin" are labelled in the activity log, removing a Cook who isn't there is an error, and command-line names ignore capitals.
+- **API:** bad bodies, Conflict choices and Cook log dates answer 400.
+- **Server owners:** the app now refuses to start with a damaged `data/secret` file (empty, short or not hex). The message names the file; deleting it signs everyone out. Every merge publishes all three images, and a failed deploy keeps the right version to roll back to.
+
 ## 3.0.0
 
 Rebuilt on openGym's stack, defences and standards. Data migrates forward; everyone signs in again once.

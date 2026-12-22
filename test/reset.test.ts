@@ -88,14 +88,14 @@ test('owner CLI', async () => {
   const list = runOwner(db, ['list'], {});
   assert.match(list.out, /2\tbob\tcook\tno\tpassword/);
   assert.match(runOwner(db, ['reset', 'bob'], { PUBLIC_URL: 'https://x.test/' }).out, /^https:\/\/x\.test\/#reset=[0-9a-f]{64}$/);
-  assert.match(runOwner(db, ['reset', 'bob'], {}).out, /^\/#reset=[0-9a-f]{64}\nPUBLIC_URL is not set/);
+  assert.match(runOwner(db, ['reset', 'Bob'], {}).out, /^\/#reset=[0-9a-f]{64}\nPUBLIC_URL is not set/);
   assert.equal(runOwner(db, ['reset', 'nobody'], {}).code, 1);
   assert.equal(runOwner(db, ['reset'], {}).code, 1);
   assert.equal(runOwner(db, ['reset', 'bob', 'pw123'], {}).code, 1); // no password argument
   assert.equal(runOwner(db, ['frobnicate'], {}).code, 1);
   db.prepare('UPDATE users SET removed = 1 WHERE id = ?').run(bob.id);
   assert.equal(runOwner(db, ['reset', 'bob'], {}).code, 1);
-  assert.equal(runOwner(db, ['restore', 'bob'], {}).code, 0);
+  assert.equal(runOwner(db, ['restore', 'BOB'], {}).code, 0);
   assert.equal(runOwner(db, ['make-admin', 'bob'], {}).code, 0);
   assert.equal((db.prepare("SELECT role FROM users WHERE name = 'bob'").get() as any).role, 'admin');
   db.prepare("INSERT INTO oidc_identities VALUES (?, 'i', 's', 'm', NULL, NULL, '[]', 'now')").run(bob.id);

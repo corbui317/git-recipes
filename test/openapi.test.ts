@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setup } from './helpers.ts';
-import { TOKEN_ALLOW } from '../src/tokens.ts';
 
 // shortcut: a line reader for our own strictly laid-out file (paths at 2 spaces, methods at 4), not a YAML parser; swap in one if the layout ever changes.
 // It also checks what a real parser would reject or silently drop: a method twice on one path, and path parameters that are not declared.
@@ -33,10 +32,7 @@ const canon = (r: RegExp) => r.source.replace(/\\\//g, '/').replace(/^\^/, '').r
 const code = () => {
   const { app } = setup();
   const set = new Set<string>(app.routes.map((r) => `${r[0]} ${canon(r[1])}`));
-  for (const t of TOKEN_ALLOW) {
-    assert.ok(app.routes.some((r) => r[0] === t[0] && r[1].source === t[1].source), `token route ${t[0]} ${t[1]} mirrors no Cook-level route`);
-    set.add(`${t[0]} ${canon(t[1]).replace('/api/', '/api/token/')}`);
-  }
+  for (const r of app.routes) if (r[3]?.token) set.add(`${r[0]} ${canon(r[1]).replace('/api/', '/api/token/')}`);
   return set;
 };
 

@@ -3,7 +3,7 @@ import { writeFileSync, readFileSync, unlinkSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HttpError, bad } from './http.ts';
 import type { Ctx, Route } from './app.ts';
-import { loadRecipe, requireEdit } from './recipes.ts';
+import { openRecipe } from './access.ts';
 
 const MAX_PHOTO = 5_000_000;
 const photoPath = (c: Ctx, id: number) => join(c.dataDir, String(id));
@@ -28,20 +28,18 @@ export const removeCoverFile = (c: Ctx, id: number) => { try { unlinkSync(photoP
 
 export const coverRoutes: Route[] = [
   ['GET', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
-    const r = loadRecipe(c, c.params[0]);
+    const r = openRecipe(c, 'see');
     if (!r.cover) throw new HttpError(404, 'no cover photo');
     return new Response(readFileSync(photoPath(c, r.id)), { headers: { 'content-type': r.cover, 'cache-control': 'private, max-age=31536000, immutable',
       // a crafted image must never act as a page
       'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin' } });
-  }],
+  }, { token: { area: 'recipes', level: 'see' } }],
   ['PUT', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
-    const r = loadRecipe(c, c.params[0]);
-    requireEdit(c, r);
+    const r = openRecipe(c, 'edit');
     storeCover(c, r.id, c.body);
-  }, false, true],
+  }, { image: true, token: { area: 'recipes', level: 'change' } }],
   ['DELETE', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
-    const r = loadRecipe(c, c.params[0]);
-    requireEdit(c, r);
+    const r = openRecipe(c, 'edit');
     removeCoverFile(c, r.id);
     c.db.prepare('UPDATE recipes SET cover = NULL, cover_at = NULL WHERE id = ?').run(r.id);
   }],

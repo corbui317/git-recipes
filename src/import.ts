@@ -3,7 +3,8 @@ import http from 'node:http';
 import https from 'node:https';
 import { lookup as dnsLookupCb } from 'node:dns';
 import { Readable } from 'node:stream';
-import { HttpError, type Ctx, type Route } from './app.ts';
+import type { Ctx, Route } from './app.ts';
+import { HttpError } from './http.ts';
 
 export type Net = {
   fetch: typeof fetch;
@@ -14,24 +15,34 @@ export type Net = {
 
 const UNITS = 'kg|mg|g|ml|cl|dl|l|tsp|tbsp|teaspoons?|tablespoons?|cups?|oz|ounces?|lbs?|pounds?|cloves?|cans?|slices?|sticks?';
 const FRACTIONS: Record<string, number> = { '½': .5, '¼': .25, '¾': .75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': .125 };
-const num = (s: string) => {
-  const [whole, frac] = s.trim().split(/\s+/);
-  const f = (x: string) => FRACTIONS[x] ?? (x.includes('/') ? Number(x.split('/')[0]) / Number(x.split('/')[1]) : Number(x));
-  return Math.round((frac ? f(whole) + f(frac) : f(whole)) * 100) / 100;
-};
+// One written amount: "1 1/2", "1½", "1/2", "1,5". A comma takes one or two digits, so "1,500" isn't guessed at.
+const NUM = String.raw`(?:(?:\d+ \d+/\d+|\d+ ?[½¼¾⅓⅔⅛]|\d+/\d+|\d+\.\d+|\d+,\d{1,2}|\d+(?! ?(?:\d+/|[½¼¾⅓⅔⅛]))|[½¼¾⅓⅔⅛])(?![\d/⁄]|[.,]\d))`;
+const UNIT = String.raw`(?:\s*(?:${UNITS})\b\.?)`;
+const REST = String.raw`\s*(?:of\s+)?(.+)$`;
+const RANGE = new RegExp(String.raw`^(${NUM}${UNIT}?(?:\s*[-–—]\s*|\s+to\s+)${NUM}${UNIT}?)${REST}`, 'i');
+const SINGLE = new RegExp(String.raw`^(${NUM})(?!\s*[-–—/⁄])(${UNIT})?${REST}`, 'i');
+const num = (s: string) => Math.round(s.match(/\d+\/\d+|\d+(?:[.,]\d+)?|\S/g)!.reduce((sum, p) => {
+  const [a, b] = p.split('/');
+  return sum + (FRACTIONS[p] ?? Number(a.replace(',', '.')) / Number(b ?? 1));
+}, 0) * 100) / 100;
 
 // Splits "1 1/2 cups flour" into amount, unit and item; anything it can't read stays as text.
 export function parseIngredient(line: string) {
-  const l = line.replace(/\s+/g, ' ').trim();
-  const m = new RegExp(`^(\\d+(?:\\.\\d+)?(?: \\d+/\\d+| ?[½¼¾⅓⅔⅛])?|\\d+/\\d+|[½¼¾⅓⅔⅛])\\s*(?:(${UNITS})\\b\\.?)?\\s*(?:of\\s+)?(.+)$`, 'i').exec(l);
-  if (m && num(m[1]) > 0) return { item: m[3], qty: num(m[1]), unit: m[2]?.toLowerCase() ?? null };
+  const l = line.replace(/⁄/g, '/').replace(/\s+/g, ' ').trim();
+  const r = RANGE.exec(l);
+  if (r) return { item: r[2], text: r[1] };
+  const m = SINGLE.exec(l);
+  const qty = m ? num(m[1]) : 0;
+  // "500g/1lb" is two amounts, so the line stays whole.
+  if (m && qty > 0 && Number.isFinite(qty) && !/^[/⁄]/.test(m[3])) return { item: m[3], qty, unit: m[2]?.replace(/[\s.]/g, '').toLowerCase() ?? null };
   const w = /^((?:a|an|some)?\s*(?:pinch|dash|handful|splash|knob|drizzle)(?:es)?)\s+of\s+(.+)$/i.exec(l);
   if (w) return { item: w[2], text: w[1].trim() };
   return { item: l };
 }
 
+const codePoint = (n: number) => (n <= 0x10ffff ? String.fromCodePoint(n) : '');
 const decode = (s: string) => s
-  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&#(\d+);/g, (_, n) => codePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => codePoint(parseInt(n, 16)))
   .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 const str = (v: any): string => decode(String(v ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
 
@@ -116,14 +127,22 @@ export async function safeFetch(net: Net, raw: string, max = cap): Promise<{ bod
     const res = await net.importFetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'git-recipes' } })
       .catch(() => { throw new HttpError(502, "couldn't reach that page"); });
     const loc = res.headers.get('location');
-    if (res.status >= 300 && res.status < 400 && loc) { url = new URL(loc, url); continue; }
-    if (!res.ok) throw new HttpError(502, "couldn't load that page");
+    const failed = new HttpError(502, "couldn't load that page");
+    if (res.status >= 300 && res.status < 400 && loc) {
+      if (!URL.canParse(loc, url)) throw failed;
+      url = new URL(loc, url); continue;
+    }
+    if (!res.ok || !res.body) throw failed;
     const chunks: Uint8Array[] = [];
     let size = 0;
-    for await (const ch of res.body as any) {
-      size += ch.length;
-      if (size > max) throw new HttpError(502, 'that page is too big');
-      chunks.push(ch);
+    try {
+      for await (const ch of res.body as any) {
+        size += ch.length;
+        if (size > max) throw new HttpError(502, 'that page is too big');
+        chunks.push(ch);
+      }
+    } catch (e) {
+      throw e instanceof HttpError ? e : failed;
     }
     return { body: Buffer.concat(chunks), type: res.headers.get('content-type') ?? '' };
   }
@@ -137,5 +156,5 @@ export const importRoutes: Route[] = [
     const found = recipeFromHtml(new TextDecoder().decode(body));
     if (!found) throw new HttpError(422, "Couldn't read a recipe from this page");
     return { ...found, source: c.body.url };
-  }],
+  }, { token: { area: 'recipes', level: 'change' } }],
 ];

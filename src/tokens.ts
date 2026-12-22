@@ -1,13 +1,13 @@
 // API tokens: `grt_` + 256 random bits, shown once, stored as SHA-256. They work only on /api/token/*, as a bearer and nothing else.
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { HttpError, LIMIT, text } from './http.ts';
-import type { Ctx, Route } from './app.ts';
+import type { Route, TokenRule } from './app.ts';
+import { sha } from './password.ts';
 
 export const SCOPES = ['recipes', 'cooklog', 'shopping', 'favourites'] as const;
 export type Scopes = Record<(typeof SCOPES)[number], 'off' | 'see' | 'change'>;
 const RANK = { off: 0, see: 1, change: 2 } as const;
-const sha = (t: string) => createHash('sha256').update(t).digest('hex');
 const MAX_TOKENS = 20;
 
 export const tokenRoutes: Route[] = [
@@ -42,36 +42,6 @@ export const tokenRoutes: Route[] = [
   }],
 ];
 
-// What a token may reach: the regex is the Cook-level route it mirrors (under /api/token/ instead of /api/).
-// A request is allowed if any matching entry's scope is held at that level. No admin, recipe delete, contributors or Settings routes appear here.
-type Allow = [method: string, rest: RegExp, scope: keyof Scopes | null, level: 'see' | 'change', opts?: { when?: (u: URL) => boolean; handler?: (c: Ctx) => unknown }];
-const R = '\\/api\\/recipes\\/(\\d+)';
-const re = (s: string) => new RegExp('^' + s + '$');
-export const TOKEN_ALLOW: Allow[] = [
-  ['GET', /^\/api\/me$/, null, 'see', { handler: (c) => ({ id: c.user!.id, name: c.user!.name, scopes: c.token!.scopes }) }],
-  ['GET', /^\/api\/categories$/, 'recipes', 'see'],
-  ['GET', /^\/api\/recipes$/, 'recipes', 'see'],
-  ['GET', /^\/api\/recipes$/, 'favourites', 'see', { when: (u) => u.searchParams.get('favourites') === '1' }],
-  ...['', '\\/versions', '\\/tree', '\\/versions\\/(\\d+)', '\\/compare', '\\/export', '\\/cover', '\\/branches\\/(\\d+)\\/merge', '\\/pull']
-    .map((p): Allow => ['GET', re(R + p), 'recipes', 'see']),
-  ...['', '\\/restore', '\\/branches', '\\/branches\\/(\\d+)\\/merge', '\\/fork', '\\/pull', '\\/labels', '\\/cover']
-    .map((p): Allow => [p === '' ? 'PUT' : p === '\\/labels' || p === '\\/cover' ? 'PUT' : 'POST', re(R + p), 'recipes', 'change']),
-  ['POST', /^\/api\/recipes$/, 'recipes', 'change'],
-  ['POST', /^\/api\/import$/, 'recipes', 'change'],
-  ['GET', re(R + '\\/cooklog'), 'cooklog', 'see'],
-  ['POST', re(R + '\\/cooklog'), 'cooklog', 'change'],
-  ['PUT', re(R + '\\/cooklog\\/(\\d+)'), 'cooklog', 'change'],
-  ['DELETE', re(R + '\\/cooklog\\/(\\d+)'), 'cooklog', 'change'],
-  ['PUT', re(R + '\\/favourite'), 'favourites', 'change'],
-  ['DELETE', re(R + '\\/favourite'), 'favourites', 'change'],
-  ['GET', /^\/api\/shopping$/, 'shopping', 'see'],
-  ['POST', /^\/api\/shopping\/recipes$/, 'shopping', 'change'],
-  ['DELETE', re('\\/api\\/shopping\\/recipes\\/(\\d+)'), 'shopping', 'change'],
-  ['POST', /^\/api\/shopping\/items$/, 'shopping', 'change'],
-  ['PATCH', re('\\/api\\/shopping\\/lines\\/(\\d+)'), 'shopping', 'change'],
-  ['DELETE', /^\/api\/shopping\/ticked$/, 'shopping', 'change'],
-];
-
 export type TokenUser = { user: { id: number; name: string; role: 'cook' }; token: { id: number; name: string; scopes: Scopes } };
 
 // null when the bearer is missing, wrong, expired, revoked, or the Cook has since signed out everywhere, changed password or been removed.
@@ -87,10 +57,10 @@ export function findToken(db: DatabaseSync, bearer: string | null): TokenUser | 
   return { user: { id: t.uid, name: t.uname, role: 'cook' }, token: { id: t.id, name: t.name, scopes: JSON.parse(t.scopes) } };
 }
 
-// The matching entry that the token's scopes satisfy, or undefined (and `need` is the entry to name in the error).
-// An entry with a `when` is the more specific rule for that request, so it replaces the plain one: ?favourites=1 needs Favourites, not Recipes alone.
-export function allowed(who: TokenUser, method: string, path: string, url: URL) {
-  const hits = TOKEN_ALLOW.filter((a) => a[0] === method && a[1].test(path) && (!a[4]?.when || a[4].when(url)));
-  const specific = hits.filter((a) => a[4]?.when), rules = specific.length ? specific : hits;
-  return { need: rules[0], entry: rules.find((a) => !a[2] || RANK[who.token.scopes[a[2]]] >= RANK[a[3]]) };
+// The route's rule that the token's scopes satisfy, or undefined (and `need` is the rule to name in the error).
+// A rule with a `when` is the more specific one for that request, so it replaces the plain one: ?favourites=1 needs Favourites, not Recipes alone.
+export function allowed(who: TokenUser, rules: TokenRule | TokenRule[] = [], url: URL) {
+  const hits = [rules].flat().filter((r) => !r.when || r.when(url));
+  const specific = hits.filter((r) => r.when), use = specific.length ? specific : hits;
+  return { need: use[0], rule: use.find((r) => !r.area || RANK[who.token.scopes[r.area]] >= RANK[r.level]) };
 }
