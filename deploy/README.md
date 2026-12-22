@@ -1,7 +1,7 @@
 # Deploying Git Recipes
 
 CI (`.github/workflows/ci.yml`) runs the api tests, the web checks, the Playwright smoke test and a docker build of both containers on every PR and push to `main`.
-After a push to `main` passes, it publishes two multi-arch images, `ghcr.io/corbui317/git-recipes-api` and `ghcr.io/corbui317/git-recipes-web` (tags `main` and `sha-<short>`). Both packages must be public.
+After a push to `main` passes, it publishes three multi-arch images, `ghcr.io/corbui317/git-recipes-api`, `-web` and `-mcp` (tags `main` and `sha-<short>`). All three packages must be public.
 The `web` container (nginx) serves the app on port 3000 and proxies `/api` to the `api` container, which has no published port.
 
 ## On the Ubuntu server
@@ -20,8 +20,21 @@ Every 5 minutes `poll.sh` checks whether the `main` api or web image changed. If
 2. restarts compose on the new images, then waits up to 2 minutes for both healthchecks,
 3. if unhealthy: restores the previous images and the backup, never retries that version, and posts to Discord (if `NOTIFY_URL` is set).
 
+After a healthy deploy it removes the images that used to be "previous", one by one. It never prunes, so other apps' images are left alone.
+
 Log: `/opt/git-recipes/.deploy/deploy.log`. If Docker is not running it logs one line and tries again later.
 To retry a skipped version, delete its line from `.deploy/skipped`. Check the timer with `systemctl list-timers git-recipes.timer`.
+
+## Updating poll.sh
+
+`poll.sh` does not update itself. When it changes on `main`, run this on the server:
+
+```sh
+cd "$(mktemp -d)" && curl -fsSLO https://raw.githubusercontent.com/corbui317/git-recipes/main/deploy/poll.sh &&
+  sudo install -m 755 -o "$(stat -c %U /opt/git-recipes)" poll.sh /opt/git-recipes/poll.sh
+```
+
+The next timer run uses it. Nothing needs restarting.
 
 ## Upgrading from the single-container version
 
