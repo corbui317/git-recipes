@@ -16,7 +16,7 @@ export type Net = {
 const UNITS = 'kg|mg|g|ml|cl|dl|l|tsp|tbsp|teaspoons?|tablespoons?|cups?|oz|ounces?|lbs?|pounds?|cloves?|cans?|slices?|sticks?';
 const FRACTIONS: Record<string, number> = { '½': .5, '¼': .25, '¾': .75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': .125 };
 // One written amount: "1 1/2", "1½", "1/2", "1,5". A comma takes one or two digits, so "1,500" isn't guessed at.
-const NUM = String.raw`(?:(?:\d+ \d+/\d+|\d+ ?[½¼¾⅓⅔⅛]|\d+/\d+|\d+\.\d+|\d+,\d{1,2}|\d+|[½¼¾⅓⅔⅛])(?![\d/⁄]|[.,]\d))`;
+const NUM = String.raw`(?:(?:\d+ \d+/\d+|\d+ ?[½¼¾⅓⅔⅛]|\d+/\d+|\d+\.\d+|\d+,\d{1,2}|\d+(?! ?(?:\d+/|[½¼¾⅓⅔⅛]))|[½¼¾⅓⅔⅛])(?![\d/⁄]|[.,]\d))`;
 const UNIT = String.raw`(?:\s*(?:${UNITS})\b\.?)`;
 const REST = String.raw`\s*(?:of\s+)?(.+)$`;
 const RANGE = new RegExp(String.raw`^(${NUM}${UNIT}?(?:\s*[-–—]\s*|\s+to\s+)${NUM}${UNIT}?)${REST}`, 'i');
@@ -28,7 +28,7 @@ const num = (s: string) => Math.round(s.match(/\d+\/\d+|\d+(?:[.,]\d+)?|\S/g)!.r
 
 // Splits "1 1/2 cups flour" into amount, unit and item; anything it can't read stays as text.
 export function parseIngredient(line: string) {
-  const l = line.replace(/\s+/g, ' ').trim();
+  const l = line.replace(/⁄/g, '/').replace(/\s+/g, ' ').trim();
   const r = RANGE.exec(l);
   if (r) return { item: r[2], text: r[1] };
   const m = SINGLE.exec(l);

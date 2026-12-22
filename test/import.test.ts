@@ -124,3 +124,8 @@ test('a download that stops, times out or has no body answers 502', async () => 
 test('two amounts joined by a slash stay whole as text', () => {
   for (const l of ['500g/1lb beef', '1 cup/240ml milk']) assert.deepEqual(parseIngredient(l), { item: l });
 });
+
+test('a mixed fraction is never read as just its whole number', () => {
+  for (const l of ['1 1/2-pound chicken', '2 1/2-inch pieces', '1 ½-pound chicken']) assert.deepEqual(parseIngredient(l), { item: l });
+  assert.deepEqual(parseIngredient('1 1⁄2 cups oil'), { item: 'oil', qty: 1.5, unit: 'cups' });
+});
