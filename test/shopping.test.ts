@@ -66,3 +66,16 @@ test('deleting a Recipe removes it from lists', async () => {
   await admin.del(`/api/recipes/${id}`);
   assert.deepEqual((await admin.get('/api/shopping')).body, { recipes: [], lines: [] });
 });
+
+test('adding a Recipe unticks only the lines it adds an amount to', async () => {
+  const { admin } = await adminClient();
+  const { body: { id: a } } = await admin.post('/api/recipes', recipe('A', [{ item: 'flour', qty: 200, unit: 'g' }, { item: 'eggs', qty: 2 }, { item: 'salt', text: 'a pinch' }]));
+  const { body: { id: b } } = await admin.post('/api/recipes', recipe('B', [{ item: 'Flour', qty: 200, unit: 'g' }, { item: 'salt', text: 'a pinch' }]));
+  await admin.post('/api/shopping/recipes', { recipeId: a, servings: 4 });
+  await admin.post('/api/shopping/items', { text: 'flour' });
+  for (const l of (await admin.get('/api/shopping')).body.lines) await admin.patch(`/api/shopping/lines/${l.id}`, { ticked: true });
+  await admin.post('/api/shopping/recipes', { recipeId: b, servings: 4 });
+  assert.deepEqual(flat((await admin.get('/api/shopping')).body), [
+    ['eggs', 2, null, null, false, true], ['flour', 400, 'g', null, false, false],
+    ['salt', null, null, 'a pinch', false, true], ['flour', null, null, null, true, true]]);
+});
