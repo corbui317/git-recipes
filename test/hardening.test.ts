@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scryptSync } from 'node:crypto';
@@ -409,3 +409,27 @@ test('X-Forwarded-For is trusted only from a proxy on this machine, and https re
   assert.equal(await ask('__Host-sid=' + v), 200);
 }
 );
+
+test('a JSON body that is not an object answers 400; an empty body counts as {}', async () => {
+  const { t } = await adminClient();
+  for (const b of [null, [], [1], 5, 'x', true]) assert.equal((await t.client().post('/api/login', b)).status, 400, JSON.stringify(b));
+  const res = await t.app.fetch(new Request('http://test/api/logout', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' } }));
+  assert.equal(res.status, 200);
+});
+
+test('a damaged secret file stops the app and names the file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gr-'));
+  const db = join(dir, 't.db'), secret = join(dir, 'secret');
+  for (const bad of ['', '\n', 'ab'.repeat(16), 'zz'.repeat(32), 'ab'.repeat(33), 'ab'.repeat(32) + 'zz']) {
+    writeFileSync(secret, bad);
+    assert.throws(() => createApp(db), (e: Error) => e.message.includes(secret), JSON.stringify(bad));
+  }
+  writeFileSync(secret, 'AB'.repeat(32) + '\n');
+  assert.equal(createApp(db).session.secret.length, 32);
+});
+
+test('removing a Cook who does not exist answers 404 and logs nothing', async () => {
+  const { admin } = await adminClient();
+  assert.equal((await admin.del('/api/users/999')).status, 404);
+  assert.equal((await admin.get('/api/audit?type=admin')).body.total, 0);
+});

@@ -18,7 +18,7 @@ export function runOwner(db: DatabaseSync, argv: string[], env: Record<string, s
     return { out: ['id\tname\trole\tremoved\tsign-in', ...rows.map((u) => [u.id, u.name, u.role, u.removed ? 'yes' : 'no', [u.pw && 'password', u.pk && 'passkey', u.oidc && 'oidc'].filter(Boolean).join('+') || 'none'].join('\t'))].join('\n'), code: 0 };
   }
   if (!['reset', 'make-admin', 'restore'].includes(cmd) || !name || extra.length) return fail(USAGE);
-  const u = db.prepare('SELECT id, role, EXISTS (SELECT 1 FROM oidc_identities WHERE user_id = users.id) oidc FROM users WHERE name = ?').get(name) as any;
+  const u = db.prepare('SELECT id, role, EXISTS (SELECT 1 FROM oidc_identities WHERE user_id = users.id) oidc FROM users WHERE lower(name) = lower(?)').get(name) as any;
   if (!u) return fail(`cook not found: ${name}`);
   if (cmd === 'restore') {
     db.prepare('UPDATE users SET removed = 0 WHERE id = ?').run(u.id);

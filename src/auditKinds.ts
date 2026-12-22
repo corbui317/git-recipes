@@ -6,6 +6,7 @@ export const KINDS: Record<string, [string, AuditType]> = {
   'auth.login.fail': ['Failed sign-in', 'signin'],
   'auth.login.locked': ['Sign-in paused after failures', 'signin'],
   'auth.logout': ['Signed out', 'signin'],
+  'auth.logout_all': ['Signed out everywhere', 'account'],
   'auth.signup': ['Signed up', 'signin'],
   'auth.invite.fail': ['Bad invite link used', 'signin'],
   'auth.reset.ok': ['Password reset', 'signin'],
@@ -34,6 +35,7 @@ export const KINDS: Record<string, [string, AuditType]> = {
   'admin.category.delete': ['Deleted a category', 'admin'],
   'admin.audit.clear': ['Cleared the activity log', 'admin'],
   'owner.reset': ['Owner reset a password (command line)', 'admin'],
+  'owner.make_admin': ['Owner made a Cook an Admin (command line)', 'admin'],
   'owner.restore': ['Owner restored a Cook (command line)', 'admin'],
 };
 export const labelOf = (kind: string) => KINDS[kind]?.[0] ?? kind;

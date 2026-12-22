@@ -124,6 +124,7 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
           if (type !== 'application/json') throw new HttpError(415, 'send JSON with content-type application/json');
           const text = await req.text();
           try { body = text ? JSON.parse(text) : {}; } catch { throw new HttpError(400, 'invalid JSON'); }
+          if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'send a JSON object');
         }
       }
       const c: Ctx = {

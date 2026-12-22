@@ -31,7 +31,10 @@ export const preview = (s: Incoming) => ({ changes: s.result.changes, conflicts:
 
 // Applies the Cook's choices (unresolved Conflicts answer 409 and name each one), saves on the Main line
 // with the source tip as second parent, then moves the pointer.
-export function commit(db: DatabaseSync, s: Incoming, authorId: number, choices: Choices | undefined, note: unknown) {
+export function commit(db: DatabaseSync, s: Incoming, authorId: number, choices: Choices | null | undefined, note: unknown) {
+  choices ??= {};
+  if (typeof choices !== 'object' || Array.isArray(choices) || Object.values(choices).some((v: unknown) => !['ours', 'theirs', '', null].includes(v as string)))
+    throw new HttpError(400, 'each choice is ours or theirs');
   let content;
   try {
     content = apply(s.result, choices);

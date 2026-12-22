@@ -232,7 +232,8 @@ export const authRoutes: Route[] = [
     const id = Number(c.params[0]);
     if (id === c.user!.id) throw new HttpError(400, 'cannot remove yourself');
     const u = c.db.prepare('SELECT role, removed FROM users WHERE id = ?').get(id) as any;
-    if (u && !u.removed && u.role === 'admin' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
+    if (!u) throw new HttpError(404, 'cook not found');
+    if (!u.removed && u.role === 'admin' && activeAdmins(c.db) <= 1) throw new HttpError(409, 'there must be at least one Admin');
     c.db.prepare('UPDATE users SET removed = 1 WHERE id = ?').run(id);
     endSessions(c.db, id); // also voids a device code, so a restore can't revive it
     c.db.prepare('DELETE FROM reset_tokens WHERE user_id = ?').run(id); // a restore must not revive an old link

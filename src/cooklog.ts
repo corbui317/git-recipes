@@ -22,6 +22,8 @@ const entry = (c: Ctx) => {
 const dateOf = (v: unknown) => {
   if (v == null) return new Date().toISOString().slice(0, 10);
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v))) throw bad('date must look like 2026-12-31');
+  // Date rolls 31 February over into March instead of refusing it.
+  if (new Date(v).toISOString().slice(0, 10) !== v) throw bad('that date does not exist');
   return v;
 };
 
