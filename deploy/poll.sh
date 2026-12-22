@@ -38,9 +38,13 @@ remote="$api_d $web_d"
 grep -qx "$remote" "$STATE/skipped" 2>/dev/null && exit 0
 
 log "new image $remote, deploying"
+# What "previous" points at now is removed once the new version is healthy.
+old=$(docker image inspect -f '{{.Id}}' git-recipes-api:previous git-recipes-web:previous 2>/dev/null)
 # Keep the running images so we can roll back to them.
 docker tag "$API" git-recipes-api:previous 2>/dev/null && docker tag "$WEB" git-recipes-web:previous 2>/dev/null && had_prev=1
-{ docker pull -q "$API" && docker pull -q "$WEB"; } >/dev/null || { fail "pull failed"; exit 1; }
+# Point the tags back at the running images, or the next run would save the new ones as "previous".
+restore_tags() { [ -n "$had_prev" ] && docker tag git-recipes-api:previous "$API" && docker tag git-recipes-web:previous "$WEB"; }
+{ docker pull -q "$API" && docker pull -q "$WEB"; } >/dev/null || { restore_tags; fail "pull failed"; exit 1; }
 # The opt-in MCP container (COMPOSE_PROFILES=mcp in .env) holds no data, so it only needs the newest image, with no rollback.
 grep -qs '^COMPOSE_PROFILES=.*mcp' .env && docker pull -q ghcr.io/corbui317/git-recipes-mcp:main >/dev/null
 
@@ -49,8 +53,7 @@ docker compose stop >/dev/null 2>&1
 backup="$DIR/backups/data-$(date +%Y%m%d-%H%M%S)"
 if [ -d data ] && ! cp -a data "$backup"; then
   rm -rf "$backup"
-  # Point the tags back at the running images, or the next run would save the new ones as "previous".
-  [ -n "$had_prev" ] && docker tag git-recipes-api:previous "$API" && docker tag git-recipes-web:previous "$WEB"
+  restore_tags
   docker compose start >/dev/null 2>&1
   fail "backup failed, deploy aborted"; exit 1
 fi
@@ -65,14 +68,15 @@ done
 if [ -n "$healthy" ]; then
   echo "$remote" > "$STATE/deployed"
   log "deployed $remote, healthy"
+  # One image at a time, by id, never a prune: other apps may share this host. One that is still current or previous stays.
+  # shortcut: an image that stopped being "previous" during a failed run stays on disk; remove it by hand if that adds up.
+  kept=$(docker image inspect -f '{{.Id}}' "$API" "$WEB" git-recipes-api:previous git-recipes-web:previous 2>/dev/null)
+  for id in $old; do grep -qx "$id" <<<"$kept" || docker rmi "$id" >/dev/null 2>&1; done
 else
   docker compose down >/dev/null 2>&1
   if [ -d "$backup" ]; then rm -rf data && cp -a "$backup" data; fi
   echo "$remote" >> "$STATE/skipped"
-  if [ -n "$had_prev" ]; then
-    docker tag git-recipes-api:previous "$API" && docker tag git-recipes-web:previous "$WEB"
-    docker compose up -d --pull never >/dev/null 2>&1
-  fi
+  restore_tags && docker compose up -d --pull never >/dev/null 2>&1
   fail "new version unhealthy, rolled back and skipped ${api_d:7:12}/${web_d:7:12}"
 fi
 
