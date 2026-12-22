@@ -13,23 +13,24 @@ export function List() {
   const [f, setF] = useState(noFilter);
   const [query, setQuery] = useState<string>(); // unset until a filter is touched
   const found = useLoad(async () => (query === undefined ? undefined : api<RecipeSummary[]>('GET', '/recipes?' + query)), [query]);
-  const [starred, setStarred] = useState<Record<number, boolean>>({}); // stars pressed since the lists were fetched
-  const { msg, run } = useAct();
+  const [favourited, setFavourited] = useState<Record<number, boolean>>({}); // Favourites changed since the lists were fetched
+  const { msg, setMsg, run } = useAct();
   useEffect(() => {
     if (f === noFilter) return;
-    const t = setTimeout(() => setQuery(String(new URLSearchParams(Object.entries(f).filter(([, v]) => v)))), 200);
+    const t = setTimeout(() => { setMsg(''); setQuery(String(new URLSearchParams(Object.entries(f).filter(([, v]) => v)))); }, 200);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f]);
   if (!first.data) return <Waiting error={first.error} />;
   const [all, cats] = first.data;
-  const list = (found.data ?? all).map((r) => ({ ...r, favourite: starred[r.id] ?? r.favourite }));
+  const list = (found.data ?? all).map((r) => ({ ...r, favourite: favourited[r.id] ?? r.favourite }));
   const tags = [...new Set(all.flatMap((r) => r.tags))].sort();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const fav = (e: React.MouseEvent, r: RecipeSummary) => {
     e.preventDefault(); e.stopPropagation();
     run(async () => {
       await api(r.favourite ? 'DELETE' : 'PUT', `/recipes/${r.id}/favourite`);
-      setStarred((x) => ({ ...x, [r.id]: !r.favourite }));
+      setFavourited((x) => ({ ...x, [r.id]: !r.favourite }));
     });
   };
   return (

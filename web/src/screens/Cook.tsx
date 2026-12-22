@@ -12,7 +12,7 @@ export function Cook() {
   const branch = q.get('branch');
   const bq = branch ? `branch=${branch}` : '';
   const { data: first, error } = useLoad(() => api<RecipeFull>('GET', `/recipes/${id}?${bq}`), [id, bq]);
-  const [sv, setSv] = useState(q.get('servings')); // null until typed in;
+  const [sv, setSv] = useState(q.get('servings') || null); // null until typed in
   const [r, setR] = useState<RecipeFull>();
   const [n, setN] = useState(0);
   const [ticked, setTicked] = useState<Set<string>>(new Set());

@@ -12,6 +12,9 @@ async function makeRecipe(page: Page, title: string) {
 test('Cook mode takes a new Servings number', async ({ page }) => {
   await signIn(page);
   const id = await makeRecipe(page, 'Omelette');
+  await page.goto(`/#/cook/${id}?servings=`); // what the Recipe page sends when its box is empty
+  await expect(page.getByLabel('How many servings?')).toHaveValue('4');
+  await page.goto('/#/');
   await page.goto(`/#/cook/${id}`);
   const box = page.getByLabel('How many servings?');
   await expect(box).toHaveValue('4');
