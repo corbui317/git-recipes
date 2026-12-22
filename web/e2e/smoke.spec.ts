@@ -82,3 +82,14 @@ test('an expired session keeps what was typed, and the next page load asks to si
   await page.getByRole('link', { name: 'API tokens' }).click();
   await expect(page.getByRole('heading', { name: 'Good to see you' })).toBeVisible();
 });
+
+test('a failed search can be retried as typed', async ({ page }) => {
+  await signIn(page);
+  await page.route('**/api/recipes?q=*', (r) => r.fulfill({ status: 502, body: 'Bad Gateway' }));
+  const box = page.getByRole('searchbox');
+  await box.fill('pancakes');
+  await expect(page.locator('#msg')).not.toBeEmpty();
+  await page.unroute('**/api/recipes?q=*');
+  await box.press('Enter');
+  await expect(page.locator('#msg')).toBeEmpty();
+});

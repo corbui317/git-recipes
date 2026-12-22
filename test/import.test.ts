@@ -127,5 +127,7 @@ test('two amounts joined by a slash stay whole as text', () => {
 
 test('a mixed fraction is never read as just its whole number', () => {
   for (const l of ['1 1/2-pound chicken', '2 1/2-inch pieces', '1 ½-pound chicken']) assert.deepEqual(parseIngredient(l), { item: l });
+  for (const l of ['1 to 2-inch piece ginger', '1-2-pound chicken', '1 to 1 1/2-inch cubes', '10 to 12-ounce can tomatoes']) assert.deepEqual(parseIngredient(l), { item: l }, l);
+  assert.deepEqual(parseIngredient('1 to 2 cups oil'), { item: 'oil', text: '1 to 2 cups' });
   assert.deepEqual(parseIngredient('1 1⁄2 cups oil'), { item: 'oil', qty: 1.5, unit: 'cups' });
 });

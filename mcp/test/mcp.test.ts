@@ -202,3 +202,13 @@ test('an edit based on a Version someone has since replaced is refused', async (
   assert.match(late.data, /saved a newer version/);
   assert.equal((await call('get_recipe', { recipe_id: id })).data.content.notes, 'first');
 });
+
+test('a Recipe with no prep or cook time can be sent back as read', async () => {
+  const { call, edit } = await world();
+  const id = (await call('create_recipe', { ...pancakes(), prepMinutes: undefined, cookMinutes: undefined })).data.id;
+  const { content } = (await call('get_recipe', { recipe_id: id })).data;
+  assert.equal(content.prepMinutes, null);
+  const saved = await edit({ recipe_id: id, note: 'whole recipe back', ...content });
+  assert.equal(saved.error, false, String(saved.data));
+  assert.equal((await call('create_recipe', content)).error, false);
+});

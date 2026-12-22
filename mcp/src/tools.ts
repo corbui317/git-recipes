@@ -11,7 +11,7 @@ const step = z.object({ id: lineId, text: z.string() });
 const choices = z.record(z.string(), z.enum(['ours', 'theirs'])).optional().describe('for each Conflict, by the name the preview gives it: "ours" (keep what the Recipe has) or "theirs" (take the incoming change)');
 const content = {
   title: z.string(), servings: z.number().positive(), ingredients: z.array(ingredient), steps: z.array(step),
-  prepMinutes: z.number().optional(), cookMinutes: z.number().optional(), notes: z.string().optional(),
+  prepMinutes: z.number().nullish(), cookMinutes: z.number().nullish(), notes: z.string().optional(),
 };
 const branch = z.number().int().positive().optional().describe('Branch id; leave out for the Main line');
 const qs = (o: Record<string, string | number | undefined>) => {

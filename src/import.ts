@@ -19,8 +19,8 @@ const FRACTIONS: Record<string, number> = { '½': .5, '¼': .25, '¾': .75, '⅓
 const NUM = String.raw`(?:(?:\d+ \d+/\d+|\d+ ?[½¼¾⅓⅔⅛]|\d+/\d+|\d+\.\d+|\d+,\d{1,2}|\d+(?! ?(?:\d+/|[½¼¾⅓⅔⅛]))|[½¼¾⅓⅔⅛])(?![\d/⁄]|[.,]\d))`;
 const UNIT = String.raw`(?:\s*(?:${UNITS})\b\.?)`;
 const REST = String.raw`\s*(?:of\s+)?(.+)$`;
-const RANGE = new RegExp(String.raw`^(${NUM}${UNIT}?(?:\s*[-–—]\s*|\s+to\s+)${NUM}${UNIT}?)${REST}`, 'i');
-const SINGLE = new RegExp(String.raw`^(${NUM})(?!\s*[-–—/⁄])(${UNIT})?${REST}`, 'i');
+const RANGE = new RegExp(String.raw`^(${NUM}${UNIT}?(?:\s*[-–—]\s*|\s+to\s+)${NUM}${UNIT}?)(?!-[a-z])${REST}`, 'i');
+const SINGLE = new RegExp(String.raw`^(${NUM})(?!\s*[-–—/⁄]|\s+to\s+[\d½¼¾⅓⅔⅛])(${UNIT})?${REST}`, 'i');
 const num = (s: string) => Math.round(s.match(/\d+\/\d+|\d+(?:[.,]\d+)?|\S/g)!.reduce((sum, p) => {
   const [a, b] = p.split('/');
   return sum + (FRACTIONS[p] ?? Number(a.replace(',', '.')) / Number(b ?? 1));
