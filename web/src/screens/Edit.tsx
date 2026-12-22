@@ -42,7 +42,7 @@ function Form({ r, draft }: { r: RecipeFull | null; draft?: Draft }) {
   const { msg, run, form } = useAct();
   const [saving, setSaving] = useState(false);
   // Set when someone else saved first: the next save goes on top of theirs, and only theirs.
-  const [newer, setNewer] = useState<number>();
+  const [newestId, setNewestId] = useState<number>();
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const on = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
@@ -51,8 +51,8 @@ function Form({ r, draft }: { r: RecipeFull | null; draft?: Draft }) {
     return run(async () => {
       const content = toContent(f, ings, steps);
       const nid = r ? r.id : (await api('POST', '/recipes', { ...content, ...(draft ? { source: draft.source, imageUrl: draft.imageUrl } : {}) })).id;
-      if (r) await api('PUT', `/recipes/${nid}`, { content, note: f.note, branch: r.branch || undefined, baseVersionId: newer ?? r.version.id })
-        .catch((e) => { if (e.status === 409 && e.data.newestVersionId) setNewer(e.data.newestVersionId); throw e; });
+      if (r) await api('PUT', `/recipes/${nid}`, { content, note: f.note, branch: r.branch || undefined, baseVersionId: newestId ?? r.version.id })
+        .catch((e) => { if (e.status === 409 && e.data.newestVersionId) setNewestId(e.data.newestVersionId); throw e; });
       // The server keeps the imported photo as fetched; shrink it here like any other Cover photo (ADR 0004).
       if (!r && draft?.imageUrl) {
         // shortcut: if this fails (tab closed, odd image) the photo stays as fetched, up to 5 MB; shrink on the server if that ever matters.
@@ -83,7 +83,7 @@ function Form({ r, draft }: { r: RecipeFull | null; draft?: Draft }) {
         <button type="button" onClick={() => setSteps([...steps, stepRow()])}>+ Step</button>
         <textarea name="notes" placeholder="Notes" value={f.notes} onChange={on('notes')} />
         {r && <input name="note" placeholder="Change note" value={f.note} onChange={on('note')} required />}
-        <button className="primary" disabled={saving}>{newer ? 'Save anyway' : 'Save'}</button>
+        <button className="primary" disabled={saving}>{newestId ? 'Save anyway' : 'Save'}</button>
         <Msg text={msg} />
       </form>
     </>

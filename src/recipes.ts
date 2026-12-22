@@ -87,7 +87,7 @@ export const recipeRoutes: Route[] = [
   ['PUT', /^\/api\/recipes\/(\d+)$/, (c) => {
     const r = openRecipe(c, 'edit');
     const branchId = history.line(c.db, r.id, c.body.branch, true);
-    return { versionId: history.save(c.db, { recipeId: r.id, branchId, content: normalize(c.body.content), note: c.body.note, authorId: c.user!.id, from: c.body.baseVersionId }) };
+    return { versionId: history.save(c.db, { recipeId: r.id, branchId, content: normalize(c.body.content), note: c.body.note, authorId: c.user!.id, baseVersionId: c.body.baseVersionId }) };
   }, { token: { area: 'recipes', level: 'change' } }],
   ['GET', /^\/api\/recipes\/(\d+)\/versions$/, (c) => {
     const r = openRecipe(c, 'see');

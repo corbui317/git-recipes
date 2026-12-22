@@ -38,17 +38,18 @@ export const all = (db: DatabaseSync, recipeId: number) =>
 
 export function save(
   db: DatabaseSync,
-  o: { recipeId: number; branchId: number | null; content: Content; note: unknown; authorId: number; parent2?: number | null; parent1?: number; from?: unknown },
+  o: { recipeId: number; branchId: number | null; content: Content; note: unknown; authorId: number; parent2?: number | null; parent1?: number; baseVersionId?: unknown },
 ) {
   const note = text(o.note, LIMIT.change, 'change note');
   const prev = db.prepare('SELECT id, n FROM versions WHERE recipe_id = ? AND branch_id IS ? ORDER BY id DESC LIMIT 1')
     .get(o.recipeId, o.branchId) as any;
-  // `from` is the Version the writer started from; a save that leaves it out overwrites as before.
-  if (o.from != null) {
-    if (!Number.isInteger(o.from)) throw bad('baseVersionId must be a whole number');
-    if (o.from !== prev?.id) {
+  // The Version the writer started from; a save that leaves it out overwrites as before.
+  const base = o.baseVersionId;
+  if (base != null) {
+    if (!Number.isInteger(base)) throw bad('baseVersionId must be a whole number');
+    if (base !== prev?.id) {
       const names = db.prepare('SELECT DISTINCT u.name FROM versions v JOIN users u ON u.id = v.author_id WHERE v.recipe_id = ? AND v.branch_id IS ? AND v.id > ?')
-        .all(o.recipeId, o.branchId, o.from as number).map((r: any) => r.name).join(', ');
+        .all(o.recipeId, o.branchId, base as number).map((r: any) => r.name).join(', ');
       throw new HttpError(409, `${names || 'someone'} saved a newer version since the one you started from`, { newestVersionId: prev?.id });
     }
   }

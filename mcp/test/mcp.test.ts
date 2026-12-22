@@ -25,11 +25,14 @@ async function world(scopes: Record<string, string> = all) {
     let data: any = text; try { data = JSON.parse(text); } catch {}
     return { error: !!r.isError, data };
   };
-  return { t, admin, token, send, call, mcp };
+  // an edit_recipe that has just read the line it saves on
+  const edit = async (args: { recipe_id: number; branch?: number } & Record<string, unknown>): ReturnType<typeof call> =>
+    call('edit_recipe', { version_id: (await call('get_recipe', { recipe_id: args.recipe_id, ...(args.branch ? { branch: args.branch } : {}) })).data.version.id, ...args });
+  return { t, admin, token, send, call, edit, mcp };
 }
 
 test('every tool works against the real api with a real token', async () => {
-  const { call, mcp, t } = await world();
+  const { call, mcp, t, edit } = await world();
   assert.equal((await mcp.listTools()).tools.length, 18);
 
   const made = await call('create_recipe', pancakes());
@@ -41,7 +44,7 @@ test('every tool works against the real api with a real token', async () => {
   const got = await call('get_recipe', { recipe_id: id, servings: 8 });
   assert.equal(got.data.content.ingredients[0].qty, 400);
 
-  const saved = await call('edit_recipe', { recipe_id: id, note: 'less butter', ingredients: [{ item: 'flour', qty: 200, unit: 'g' }] });
+  const saved = await edit({ recipe_id: id, note: 'less butter', ingredients: [{ item: 'flour', qty: 200, unit: 'g' }] });
   assert.equal(saved.error, false);
   const hist = await call('version_history', { recipe_id: id });
   assert.equal(hist.data.length, 2);
@@ -52,7 +55,7 @@ test('every tool works against the real api with a real token', async () => {
   assert.equal((await call('get_recipe', { recipe_id: id })).data.content.steps.length, 2); // untouched fields stay
 
   const br = await call('start_branch', { recipe_id: id, name: 'oat' });
-  await call('edit_recipe', { recipe_id: id, branch: br.data.id, note: 'oat milk', notes: 'Use oat milk always' });
+  await edit({ recipe_id: id, branch: br.data.id, note: 'oat milk', notes: 'Use oat milk always' });
   const prev = await call('merge_branch', { recipe_id: id, branch_id: br.data.id });
   assert.equal(prev.error, false);
   assert.equal((await call('merge_branch', { recipe_id: id, branch_id: br.data.id, commit: true, note: 'take oat' })).error, false);
@@ -61,7 +64,7 @@ test('every tool works against the real api with a real token', async () => {
   const fork = await call('fork_recipe', { recipe_id: id });
   assert.notEqual(fork.data.id, id);
   assert.equal((await call('pull_from_original', { recipe_id: fork.data.id })).error, true); // nothing new: 409 is a tool error
-  await call('edit_recipe', { recipe_id: id, note: 'more salt', steps: [{ text: 'Mix' }, { text: 'Fry' }, { text: 'Salt' }] });
+  await edit({ recipe_id: id, note: 'more salt', steps: [{ text: 'Mix' }, { text: 'Fry' }, { text: 'Salt' }] });
   assert.equal((await call('pull_from_original', { recipe_id: fork.data.id })).error, false);
   assert.equal((await call("pull_from_original", { recipe_id: fork.data.id, commit: true })).error, false);
 
@@ -150,23 +153,23 @@ test('the http server is stateless, checks the token on every call and refuses f
 });
 
 test('saving the same lines back through Claude keeps their identity', async () => {
-  const { call } = await world();
+  const { call, edit } = await world();
   const id = (await call('create_recipe', pancakes())).data.id;
   const before = (await call('get_recipe', { recipe_id: id })).data;
   const { ingredients, steps } = before.content;
-  assert.equal((await call('edit_recipe', { recipe_id: id, note: 'same again', ingredients, steps })).error, false);
+  assert.equal((await edit({ recipe_id: id, note: 'same again', ingredients, steps })).error, false);
   const [v2, v1] = (await call('version_history', { recipe_id: id })).data;
   assert.deepEqual((await call('compare_versions', { recipe_id: id, from_version_id: v1.id, to_version_id: v2.id })).data.changes, []);
 });
 
 test('a Merge or Pull choice is ours or theirs, and nothing else', async () => {
-  const { call } = await world();
+  const { call, edit } = await world();
   const id = (await call('create_recipe', pancakes())).data.id;
   const br = (await call('start_branch', { recipe_id: id, name: 'oat' })).data.id;
   const fork = (await call('fork_recipe', { recipe_id: id })).data.id;
-  await call('edit_recipe', { recipe_id: id, branch: br, note: 'b', title: 'Oat pancakes' });
-  await call('edit_recipe', { recipe_id: id, note: 'm', title: 'Fluffy pancakes' });
-  await call('edit_recipe', { recipe_id: fork, note: 'f', title: 'My pancakes' });
+  await edit({ recipe_id: id, branch: br, note: 'b', title: 'Oat pancakes' });
+  await edit({ recipe_id: id, note: 'm', title: 'Fluffy pancakes' });
+  await edit({ recipe_id: fork, note: 'f', title: 'My pancakes' });
   const title = async (r: number) => (await call('get_recipe', { recipe_id: r })).data.content.title;
 
   const merge = { recipe_id: id, branch_id: br, commit: true };
@@ -193,7 +196,7 @@ test('an edit based on a Version someone has since replaced is refused', async (
   const { call } = await world();
   const id = (await call('create_recipe', pancakes())).data.id;
   const read = (await call('get_recipe', { recipe_id: id })).data.version.id;
-  await call('edit_recipe', { recipe_id: id, note: 'first', notes: 'first' });
+  await call('edit_recipe', { recipe_id: id, note: 'first', notes: 'first', version_id: read });
   const late = await call('edit_recipe', { recipe_id: id, note: 'late', notes: 'late', version_id: read });
   assert.equal(late.error, true);
   assert.match(late.data, /saved a newer version/);

@@ -52,12 +52,12 @@ export function registerTools(server: McpServer, api: Api) {
     (a) => api('POST', '/recipes', a));
 
   tool('edit_recipe', 'Save a new Version of a Recipe with a change note. Give only the fields to change; the rest stays as in the latest Version. Needs recipes: change.',
-    { recipe_id: id, note: z.string().describe('what changed and why'), branch, version_id: id.optional().describe('version.id from the get_recipe this edit is based on; the save is refused if someone saved after it'), title: content.title.optional(), servings: content.servings.optional(), ingredients: content.ingredients.optional(), steps: content.steps.optional(), prepMinutes: content.prepMinutes, cookMinutes: content.cookMinutes, notes: content.notes },
+    { recipe_id: id, note: z.string().describe('what changed and why'), branch, version_id: id.describe('version.id from the get_recipe (same branch) this edit is based on, or versionId from your last save; refused if someone saved after it'), title: content.title.optional(), servings: content.servings.optional(), ingredients: content.ingredients.optional(), steps: content.steps.optional(), prepMinutes: content.prepMinutes, cookMinutes: content.cookMinutes, notes: content.notes },
     async (a) => {
       const { recipe_id, note, branch: b, version_id, ...changes } = a;
       const cur = (await api('GET', `/recipes/${recipe_id}` + qs({ branch: b })));
       // the api hands back ids for each line; keeping them for untouched lines keeps Compare and Merge exact
-      return api('PUT', `/recipes/${recipe_id}`, { branch: b, note, baseVersionId: version_id ?? cur.version.id, content: { ...cur.content, ...changes } });
+      return api('PUT', `/recipes/${recipe_id}`, { branch: b, note, baseVersionId: version_id, content: { ...cur.content, ...changes } });
     });
 
   tool('fork_recipe', 'Fork a Recipe into your own copy. Needs recipes: change.', { recipe_id: id }, (a) => api('POST', `/recipes/${a.recipe_id}/fork`, {}));
