@@ -33,7 +33,7 @@ export const preview = (s: Incoming) => ({ changes: s.result.changes, conflicts:
 // with the source tip as second parent, then moves the pointer.
 export function commit(db: DatabaseSync, s: Incoming, authorId: number, choices: unknown, note: unknown) {
   choices ??= {};
-  if (typeof choices !== 'object' || Array.isArray(choices) || Object.values(choices).some((v) => !['ours', 'theirs', '', null].includes(v as string)))
+  if (typeof choices !== 'object' || !choices || Array.isArray(choices) || Object.values(choices).some((v) => !['ours', 'theirs', '', null].includes(v as string)))
     throw new HttpError(400, 'each choice is ours or theirs');
   let content;
   try {
