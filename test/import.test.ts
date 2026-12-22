@@ -82,3 +82,41 @@ test('a photo that cannot be fetched does not lose the Recipe', async () => {
   assert.equal(status, 201);
   assert.equal((await admin.get(`/api/recipes/${body.id}`)).body.coverAt, null);
 });
+
+test('amounts written as fractions, glued fractions and comma decimals', () => {
+  for (const [line, qty, unit] of [['1/2 cup oil', .5, 'cup'], ['1½ cups milk', 1.5, 'cups'], ['1 ½ cups milk', 1.5, 'cups'],
+    ['1 1/2 cups milk', 1.5, 'cups'], ['1,5 dl milk', 1.5, 'dl'], ['200g milk', 200, 'g']] as const)
+    assert.deepEqual(parseIngredient(line), { item: line.endsWith('oil') ? 'oil' : 'milk', qty, unit }, line);
+});
+
+test('a range stays as words, with its unit', () => {
+  for (const [line, text, item] of [['2-3 cloves garlic', '2-3 cloves', 'garlic'], ['1–2 cups flour', '1–2 cups', 'flour'],
+    ['2 to 3 eggs', '2 to 3', 'eggs'], ['1½ - 2 tbsp. of oil', '1½ - 2 tbsp.', 'oil'], ['200g-300g flour', '200g-300g', 'flour']])
+    assert.deepEqual(parseIngredient(line), { item, text }, line);
+});
+
+test('an unreadable amount stays whole as text', () => {
+  for (const line of ['1/0 cup x', '1 1/0 cups x', '0/0 cup x', '1,500 g flour', '1/2/3 cup x', '1 / 2 cup x', '1-inch piece ginger', '2-3'])
+    assert.deepEqual(parseIngredient(line), { item: line }, line);
+});
+
+test('a broken character code in a page is skipped', () => {
+  const r = recipeFromHtml('<script type="application/ld+json">{"@type":"Recipe","name":"A&#99999999;B&#x110000;C"}</script>')!;
+  assert.equal(r.content.title, 'ABC');
+});
+
+test('a download that stops, times out or has no body answers 502', async () => {
+  const failing = (e: Error) => () => new Response(new ReadableStream({ start: (c) => c.error(e) }));
+  const { net } = withNet({
+    'https://x.example/stop': failing(new Error('aborted')),
+    'https://x.example/slow': failing(new DOMException('timed out', 'TimeoutError')),
+    'https://x.example/empty': () => new Response(null),
+    'https://x.example/loc': () => new Response(null, { status: 302, headers: { location: 'http://[' } }),
+  });
+  const { admin } = await adminClient(setup(net));
+  for (const path of ['stop', 'slow', 'empty', 'loc']) {
+    const r = await admin.post('/api/import', { url: `https://x.example/${path}` });
+    assert.equal(r.status, 502, path);
+    assert.equal(r.body.error, "couldn't load that page", path);
+  }
+});
