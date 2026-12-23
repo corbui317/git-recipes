@@ -78,6 +78,7 @@ jobs:
     needs: [api, web, mcp, stack]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # a hung build would hold the queue for 6 hours
     # `queue: max` cancels nothing: by default a later-queued job, even of an older commit, cancels the waiting one.
     concurrency:
       group: publish-${{ matrix.name }}
