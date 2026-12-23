@@ -93,3 +93,31 @@ test('a failed search can be retried as typed', async ({ page }) => {
   await box.press('Enter');
   await expect(page.locator('#msg')).toBeEmpty();
 });
+
+// The phone browser's toolbar takes the first theme-color that applies: it must be the page's own background, whatever the Cook and the device say.
+test('the browser toolbar follows the theme', async ({ page }) => {
+  const toolbarIsPage = (color: string) => expect.poll(() => page.evaluate(() => {
+    const meta = [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')].find((m) => matchMedia(m.media).matches);
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = meta?.content ?? '';
+    const toolbar = getComputedStyle(probe).color;
+    probe.remove();
+    return [toolbar, getComputedStyle(document.body).backgroundColor];
+  })).toEqual([color, color]);
+  const cream = 'rgb(248, 243, 234)', dark = 'rgb(26, 21, 17)';
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await signIn(page);
+  await page.goto('/#/settings/appearance');
+  await page.getByLabel('Match device').check();
+  await toolbarIsPage(dark);
+  await page.getByLabel('Light').check();
+  await toolbarIsPage(cream);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByLabel('Dark').check();
+  await toolbarIsPage(dark);
+  await page.reload();
+  await toolbarIsPage(dark);
+  await page.getByLabel('Match device').check();
+  await toolbarIsPage(cream);
+});

@@ -13,7 +13,7 @@ Versions follow [SemVer](https://semver.org). Releases are tagged `vMAJOR.MINOR.
 - **Saving a recipe:** if someone else saved first, the editor says who, keeps what you typed and offers Save anyway. Claude must say which Version its edit started from.
 - **Small fixes:** Claude can save back a whole Recipe that has no prep or cook time, "1 to 2-inch piece" imports without a stray dash, and Enter retries a failed search.
 - **Today** is your own date, and old error messages clear once something works.
-- **Dark mode** covers date pickers and scrollbars, and a changed app icon shows after a deploy.
+- **Dark mode** covers date pickers, scrollbars and the phone browser's toolbar, and a changed app icon shows after a deploy.
 - **Admins:** "signed out everywhere" and "made an Admin" are labelled in the activity log, removing a Cook who isn't there is an error, and command-line names ignore capitals.
 - **API:** bad bodies, Conflict choices and Cook log dates answer 400.
 - **Server owners:** the app now refuses to start with a damaged `data/secret` file (empty, short or not hex). The message names the file; deleting it signs everyone out. Every merge publishes all three images, and a failed deploy keeps the right version to roll back to.
