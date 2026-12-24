@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, coverUrl, exportUrl } from '../lib/api';
+import { api, coverUrl } from '../lib/api';
 import { useAct, useLoad } from '../hooks';
 import { Msg, Waiting } from '../Shell';
 import { Page } from './recipe/Page';
 import { HistoryTab } from './recipe/HistoryTab';
 import { CompareTab } from './recipe/CompareTab';
 import { BranchesTab } from './recipe/BranchesTab';
+import { Share } from './recipe/Share';
 import { LogTab } from './recipe/LogTab';
 import { LabelsTab } from './recipe/LabelsTab';
 import type { RecipeFull } from '../lib/types';
@@ -25,6 +26,7 @@ function RecipePage({ id }: { id: string }) {
   const { data: r, error, reload } = useLoad(() => api<RecipeFull>('GET', `/recipes/${id}?${keep}`), [id, String(keep)]);
   const { msg, run } = useAct(reload);
   const [sv, setSv] = useState<string>();
+  const [sharing, setSharing] = useState(false);
   useEffect(() => setSv(undefined), [branch]); // another Branch has its own Servings
   if (!r) return <Waiting error={error} />;
   const c = r.content, f = r.fork, merged = r.branches.find((b) => b.id === r.branch)?.merged;
@@ -54,10 +56,11 @@ function RecipePage({ id }: { id: string }) {
             <button onClick={() => window.print()}>Print</button>
             {r.canEdit && !merged && <button onClick={() => nav(`/edit/${id}` + (branch ? `?branch=${branch}` : ''))}>Edit</button>}
             <button onClick={() => run(async () => nav(`/recipe/${(await api('POST', `/recipes/${id}/fork`)).id}`))}>Fork</button>
-            <a href={exportUrl(id)}>Export</a>
+            <button onClick={() => setSharing(true)}>Share</button>
           </div>
         </div>
       </div>
+      {sharing && <Share r={r} reload={reload} onClose={() => setSharing(false)} />}
       <Msg text={msg || error} />
       <Page c={c} />
       <div className="tabs noprint">{tabs.map(([k, t]) => <Link key={k} className={k === tab ? 'on' : ''} to={link({ tab: k })}>{t}</Link>)}</div>

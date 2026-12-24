@@ -18,6 +18,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 
 export const coverUrl = (id: number | string, at: string) => `/api/recipes/${id}/cover?v=${at}`;
 export const exportUrl = (id: number | string) => `/api/recipes/${id}/export`;
+export const sharedCoverUrl = (token: string, at: string) => `/api/shared/${token}/cover?v=${at}`;
 export const oidcStartUrl = '/api/auth/oidc/start';
 // The cover photo as the server holds it (an imported one is shrunk after the first save).
 export const fetchCover = async (id: number) => { const r = await fetch(`/api/recipes/${id}/cover`); return r.ok ? r.blob() : null; };

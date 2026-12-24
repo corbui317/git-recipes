@@ -4,6 +4,7 @@ import { useStore } from './store';
 import { Shell, Waiting } from './Shell';
 import { Card, Login } from './screens/Login';
 import { Reset } from './screens/Reset';
+import { Shared } from './screens/Shared';
 import { List } from './screens/List';
 import { Recipe } from './screens/Recipe';
 import { Cook } from './screens/Cook';
@@ -26,6 +27,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/reset/:token" element={<Reset />} />
+      <Route path="/shared/:token" element={<Shared />} />
       <Route path="*" element={down && !me ? <Card><p className="err" role="status">Can't reach the server.</p><button className="primary" onClick={refresh}>Retry</button></Card>
         : me === undefined ? <Waiting /> : me === null ? <Login /> : (
         <Shell>

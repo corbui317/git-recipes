@@ -11,7 +11,7 @@ export type Fork = { originalId: number; originalTitle: string; originalDeleted?
 export type Contributor = { id: number; name: string };
 export type RecipeFull = {
   id: number; content: Content; ownerName: string; ownerId: number; category: Category | null; tags: string[]; fork: Fork | null; source?: string | null;
-  coverAt: string | null; favourite: boolean; canEdit: boolean; canManage: boolean; branch: number | null; branches: Branch[]; contributors: Contributor[]; version: { id: number };
+  coverAt: string | null; favourite: boolean; canEdit: boolean; canManage: boolean; branch: number | null; branches: Branch[]; contributors: Contributor[]; shareToken: string | null; version: { id: number };
 };
 export type Version = { id: number; n: number; note: string; authorName: string; createdAt: string; content: Content };
 export type Change = { key: string; kind: string; from: unknown; to: unknown; conflict?: boolean };

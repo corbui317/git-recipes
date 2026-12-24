@@ -75,6 +75,7 @@ export const recipeRoutes: Route[] = [
     const v = history.head(c.db, r.id, branch);
     return {
       id: r.id, branch, coverAt: r.cover_at, source: r.source,
+      ...(c.token ? {} : { shareToken: r.share_token }), // an API token never learns a link that would outlive it
       favourite: isFavourite(c.db, c.user!.id, r.id),
       branches: history.branches(c.db, r.id), ownerId: r.owner_id,
       ownerName: (c.db.prepare('SELECT name FROM users WHERE id = ?').get(r.owner_id) as any).name,
