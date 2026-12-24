@@ -4,6 +4,7 @@ Versions follow [SemVer](https://semver.org). Releases are tagged `vMAJOR.MINOR.
 
 ## Unreleased
 
+- **API:** Fork a Recipe and Start a Branch can copy a chosen Version and save changes on top of it, in one step.
 - **Shopping list:** adding a Recipe unticks the lines it adds an amount to, so you see there is more to buy.
 - **Importing:** fractions ("1/2", "1½"), comma decimals ("1,5 dl") and ranges ("2-3 cloves") come through right, and a page that fails to download says so.
 - **Claude (MCP):** edits keep each Ingredient's and Step's history, a mistyped Conflict choice is refused, and a Cook log entry asks for its note.

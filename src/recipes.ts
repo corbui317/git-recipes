@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Ctx, Route } from './app.ts';
-import { HttpError, LIMIT, bad, wholeNumber } from './http.ts';
+import { HttpError, LIMIT, bad, text, wholeNumber } from './http.ts';
 import { openRecipe, canEdit, canManage } from './access.ts';
 import { normalize, scaled } from './content.ts';
 import { tx } from './db.ts';
@@ -131,8 +131,9 @@ export const recipeRoutes: Route[] = [
   }],
   ['POST', /^\/api\/recipes\/(\d+)\/branches$/, (c) => {
     const r = openRecipe(c, 'edit');
-    const id = history.startBranch(c.db, r.id, c.body.name, c.user!.id);
-    return { id, __status: 201 };
+    const change = changeOf(c.body);
+    const id = history.startBranch(c.db, r.id, c.body.name, c.user!.id, c.body.versionId, change);
+    return { id, ...(change ? { versionId: history.head(c.db, r.id, id).id } : {}), __status: 201 };
   }, { token: { area: 'recipes', level: 'change' } }],
   ['DELETE', /^\/api\/recipes\/(\d+)\/branches\/(\d+)$/, (c) => {
     const r = openRecipe(c, 'edit');
@@ -143,16 +144,21 @@ export const recipeRoutes: Route[] = [
   ['POST', /^\/api\/recipes\/(\d+)\/branches\/(\d+)\/merge$/, (c) => integrate.commit(c.db, branchIncoming(c), c.user!.id, c.body.choices, c.body.note), { token: { area: 'recipes', level: 'change' } }],
   ['POST', /^\/api\/recipes\/(\d+)\/fork$/, (c) => {
     const orig = openRecipe(c, 'see');
-    const head = history.head(c.db, orig.id);
+    const change = changeOf(c.body);
+    const from = c.body.versionId == null ? history.head(c.db, orig.id) : history.get(c.db, orig.id, c.body.versionId);
+    // A Branch's Version counts as caught up to where the Branch left the Main line, so a Pull compares from there.
+    const caughtUp = from.branchId === null ? from.id : history.branchBase(c.db, from.branchId);
+    let tip = 0;
     const id = tx(c.db, () => {
       const id = Number(c.db.prepare('INSERT INTO recipes (owner_id, category_id, original_id, pulled_version_id) VALUES (?,?,?,?)')
-        .run(c.user!.id, orig.category_id, orig.id, head.id).lastInsertRowid);
+        .run(c.user!.id, orig.category_id, orig.id, caughtUp).lastInsertRowid);
       c.db.prepare('INSERT INTO tags (recipe_id, tag) SELECT ?, tag FROM tags WHERE recipe_id = ?').run(id, orig.id);
       copyCover(c, orig, id);
-      history.save(c.db, { recipeId: id, branchId: null, content: head.content, note: `Forked from version ${head.n}`, authorId: c.user!.id });
+      tip = history.save(c.db, { recipeId: id, branchId: null, content: from.content, note: `Forked from version ${from.n}${from.branchName ? ` of branch ${from.branchName}` : ''}`, authorId: c.user!.id });
+      if (change) tip = history.save(c.db, { recipeId: id, branchId: null, ...change, authorId: c.user!.id });
       return id;
     });
-    return { id, __status: 201 };
+    return { id, ...(change ? { versionId: tip } : {}), __status: 201 };
   }, { token: { area: 'recipes', level: 'change' } }],
   ['GET', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.preview(pullIncoming(c)), { token: { area: 'recipes', level: 'see' } }],
   ['POST', /^\/api\/recipes\/(\d+)\/pull$/, (c) => integrate.commit(c.db, pullIncoming(c), c.user!.id, c.body.choices, c.body.note), { token: { area: 'recipes', level: 'change' } }],
@@ -191,6 +197,13 @@ export const recipeRoutes: Route[] = [
     });
   }, { token: { area: 'recipes', level: 'see' } }],
 ];
+
+// The changes a Fork or new Branch can be saved with. Checked before anything is written (a Fork also copies a photo file).
+function changeOf({ versionId, content, note }: any) {
+  if (content === undefined) return undefined;
+  if (versionId == null) throw bad('content needs versionId');
+  return { content: normalize(content), note: text(note, LIMIT.change, 'change note') };
+}
 
 function branchIncoming(c: Ctx) {
   const r = openRecipe(c, 'edit');
