@@ -4,6 +4,7 @@ Versions follow [SemVer](https://semver.org). Releases are tagged `vMAJOR.MINOR.
 
 ## Unreleased
 
+- **Sharing:** a Share button on every recipe: a view-only link that needs no account (the Owner or an Admin turns it on and off), email, plain text, your phone's own share menu, and JSON. Export with full history moved there too.
 - **API:** Fork a Recipe and Start a Branch can copy a chosen Version and save changes on top of it, in one step.
 - **Cook mode:** Ingredients and Steps side by side (tabs on a phone), each scrolling and ticked off.
 - **Cook mode keys:** arrows move, Space ticks, F changes the Recipe, Esc leaves and ? lists them, with small key hints on screen.

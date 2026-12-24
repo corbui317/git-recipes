@@ -100,6 +100,11 @@ CREATE INDEX passkeys_user ON passkeys(user_id);
 CREATE TABLE device_codes (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);
 `,
+  // Share links: null means the Recipe has none
+  `
+ALTER TABLE recipes ADD COLUMN share_token TEXT;
+CREATE UNIQUE INDEX recipes_share ON recipes(share_token) WHERE share_token IS NOT NULL;
+`,
 ];
 const CI_NAMES = 5; // index of the step that makes names unique ignoring case
 

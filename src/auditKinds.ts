@@ -20,6 +20,8 @@ export const KINDS: Record<string, [string, AuditType]> = {
   'auth.device.fail': ['Bad device code used', 'account'],
   'auth.proof.fail': ['Failed to confirm identity', 'account'],
   'auth.link.ok': ['Linked a single sign-on account', 'account'],
+  'recipe.share': ['Turned on a share link', 'account'],
+  'recipe.unshare': ['Turned off a share link', 'account'],
   'token.create': ['Made an API token', 'account'],
   'token.revoke': ['Revoked an API token', 'account'],
   'token.write': ['Token changed something', 'token'],

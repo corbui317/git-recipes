@@ -26,14 +26,15 @@ export const copyCover = (c: Ctx, from: any, toId: number) => {
 };
 export const removeCoverFile = (c: Ctx, id: number) => { try { unlinkSync(photoPath(c, id)); } catch {} };
 
+export function sendCover(c: Ctx, r: any) {
+  if (!r.cover) throw new HttpError(404, 'no cover photo');
+  return new Response(readFileSync(photoPath(c, r.id)), { headers: { 'content-type': r.cover, 'cache-control': 'private, max-age=31536000, immutable',
+    // a crafted image must never act as a page
+    'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin' } });
+}
+
 export const coverRoutes: Route[] = [
-  ['GET', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
-    const r = openRecipe(c, 'see');
-    if (!r.cover) throw new HttpError(404, 'no cover photo');
-    return new Response(readFileSync(photoPath(c, r.id)), { headers: { 'content-type': r.cover, 'cache-control': 'private, max-age=31536000, immutable',
-      // a crafted image must never act as a page
-      'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin' } });
-  }, { token: { area: 'recipes', level: 'see' } }],
+  ['GET', /^\/api\/recipes\/(\d+)\/cover$/, (c) => sendCover(c, openRecipe(c, 'see')), { token: { area: 'recipes', level: 'see' } }],
   ['PUT', /^\/api\/recipes\/(\d+)\/cover$/, (c) => {
     const r = openRecipe(c, 'edit');
     storeCover(c, r.id, c.body);

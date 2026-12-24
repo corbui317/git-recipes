@@ -5,7 +5,7 @@ import { back, changedContent, clearPlace, draftOf, hasChanges, keptStep, loadPl
 import { amount, today } from '../lib/format';
 import { loadFailed, useAct, useLoad } from '../hooks';
 import { useStore } from '../store';
-import { Msg, Waiting } from '../Shell';
+import { Dialog, Msg, Waiting } from '../Shell';
 import { IngredientRows, StepRows } from './Rows';
 import type { Content, RecipeFull, Version } from '../lib/types';
 
@@ -289,13 +289,6 @@ export function Cook() {
       )}
     </div>
   );
-}
-
-function Dialog({ children, onClose }: { children: (close: () => void) => ReactNode; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  // focus after opening: showModal() would otherwise take the first control, over React's autoFocus
-  useEffect(() => { ref.current!.showModal(); ref.current!.querySelector<HTMLElement>('[data-focus]')?.focus(); }, []);
-  return <dialog ref={ref} onClose={onClose}>{children(() => ref.current!.close())}</dialog>;
 }
 
 function SaveForm({ ask, title, saving, again, msg, close, save }: {

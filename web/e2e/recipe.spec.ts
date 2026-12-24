@@ -68,3 +68,28 @@ test('a save beaten by another keeps what was typed and offers Save anyway', asy
   await page.getByRole('button', { name: 'Save anyway' }).click();
   await expect(page.getByRole('heading', { name: 'My scones' })).toBeVisible();
 });
+
+test('a shared link opens only that recipe without an account, and stops when turned off', async ({ page, browser }) => {
+  await signIn(page);
+  const id = await makeRecipe(page, 'Focaccia');
+  await page.goto(`/#/recipe/${id}`);
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await page.getByRole('button', { name: 'Make a link' }).click();
+  const link = await page.getByLabel('Copy this').inputValue();
+  await expect(page.getByRole('link', { name: 'Email' })).toHaveAttribute('href', /^mailto:\?subject=Focaccia&body=http/);
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON' }).click();
+  expect((await saved).suggestedFilename()).toBe('focaccia.json');
+
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(link);
+  await expect(guest.getByRole('heading', { name: 'Focaccia' })).toBeVisible();
+  await expect(guest.getByText('Mix.')).toBeVisible();
+  await expect(guest.getByRole('navigation')).toHaveCount(0);
+
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Turn off link' }).click();
+  await expect(page.getByRole('button', { name: 'Make a link' })).toBeVisible();
+  await guest.reload();
+  await expect(guest.getByRole('status')).toHaveText(/turned off/);
+});

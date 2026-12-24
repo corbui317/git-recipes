@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from './lib/api';
 import { useStore } from './store';
@@ -24,3 +24,10 @@ export const Msg = ({ text }: { text: string }) => <div id="msg" className="err"
 // What a page shows until its data arrives.
 export const Waiting = ({ error }: { error?: string }) =>
   error ? <p className="err" role="status">{error}</p> : <p className="muted">Loading…</p>;
+
+export function Dialog({ children, onClose }: { children: (close: () => void) => ReactNode; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  // focus after opening: showModal() would otherwise take the first control, over React's autoFocus
+  useEffect(() => { ref.current!.showModal(); ref.current!.querySelector<HTMLElement>('[data-focus]')?.focus(); }, []);
+  return <dialog ref={ref} onClose={onClose}>{children(() => ref.current!.close())}</dialog>;
+}
