@@ -4,6 +4,11 @@ Versions follow [SemVer](https://semver.org). Releases are tagged `vMAJOR.MINOR.
 
 ## Unreleased
 
+- **API:** Fork a Recipe and Start a Branch can copy a chosen Version and save changes on top of it, in one step.
+- **Cook mode:** Ingredients and Steps side by side (tabs on a phone), each scrolling and ticked off.
+- **Cook mode keys:** arrows move, Space ticks, F changes the Recipe, Esc leaves and ? lists them, with small key hints on screen.
+- **Keeping your place:** ticks, Step and Servings are kept on the device for 12 hours, with Carry on or Start again.
+- **Changing a Recipe while cooking:** save what you did differently as a Fork or Branch and carry on cooking it. Amounts show at most 2 decimals.
 - **Shopping list:** adding a Recipe unticks the lines it adds an amount to, so you see there is more to buy.
 - **Importing:** fractions ("1/2", "1½"), comma decimals ("1,5 dl") and ranges ("2-3 cloves") come through right, and a page that fails to download says so.
 - **Claude (MCP):** edits keep each Ingredient's and Step's history, a mistyped Conflict choice is refused, and a Cook log entry asks for its note.

@@ -80,9 +80,54 @@ ins, del { text-decoration: none; display: block; padding: .25rem .6rem; border-
 .ed { display: grid; grid-template-columns: 6rem 5rem 1fr auto; gap: .3rem; align-items: center; margin: .3rem 0; }
 .ed.step { grid-template-columns: 1fr auto; } .ed.drop { outline: 2px dashed var(--accent); }
 .ed button { padding: .3rem .5rem; min-width: 2.75rem; }
-.cook { font-size: 1.5rem; } .cook .stepText { font: 1.9rem/1.35 var(--serif); margin: 1.5rem 0; min-height: 8rem; }
+.cook { font-size: 1.5rem; }
 .cook button { font-size: 1.2rem; min-height: 3.5rem; } .cook .row button { flex: 1; }
-.cook label { display: flex; gap: .6rem; align-items: center; margin: .4rem 0; } .cook input[type=checkbox], .list input[type=checkbox] { width: 1.6rem; height: 1.6rem; min-height: 0; }
+.cook label { display: flex; gap: .6rem; align-items: center; margin: .4rem 0; } .cooking input[type=checkbox], .list input[type=checkbox] { width: 1.6rem; height: 1.6rem; min-height: 0; flex: none; }
+
+/* Cook mode fills the window and hides the navigation bar; each list scrolls by itself */
+body:has(.cooking) nav { display: none; }
+main:has(> .cooking) { max-width: 82rem; height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: .8rem 1rem calc(.8rem + env(safe-area-inset-bottom)); }
+.cooking { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cooking * { min-width: 0; overflow-wrap: anywhere; }
+.cooking .head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .7rem; }
+.head > div { flex: 1 1 8rem; } .head h1 { font-size: 1.5rem; margin: 0; } .head .chip { margin: 0 0 0 .5rem; }
+.panels { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: minmax(0, 1fr); gap: 1rem; }
+.panels .panel { overflow-y: auto; overscroll-behavior: contain; margin: 0; position: relative; }
+.panel h2 span { font: .95rem system-ui, sans-serif; color: var(--muted); }
+.panels h2 { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin: 0 0 .5rem; }
+.swap { display: none; gap: .3rem; margin-bottom: .6rem; } .swap button { flex: 1; background: none; color: var(--muted); } .swap button[aria-selected=true] { background: var(--paper); box-shadow: var(--shadow); color: var(--ink); }
+.cooking label.ing { display: flex; gap: .8rem; align-items: center; min-height: 3rem; padding: .3rem 0; font-size: 1.2rem; line-height: 1.3; cursor: pointer; }
+.cooking .off { color: var(--muted); text-decoration: line-through; }
+.method ol { list-style: none; margin: 0; padding: 0; }
+.method li { display: grid; grid-template-columns: auto 1fr; gap: .9rem; align-items: start; border-radius: 16px; padding: .7rem .8rem; }
+.method li input { margin: .2rem 0 0; }
+.method li button { background: none; padding: 0; min-height: 2.75rem; border-radius: 6px; text-align: left; font-weight: 400; font-size: 1.1rem; line-height: 1.45; color: var(--muted); white-space: pre-line; }
+.method li button > * { display: block; } .method li small { font-size: .85rem; }
+.method li.on { background: var(--soft); padding: 1.1rem .8rem; } .method li.on button { font: 1.8rem/1.35 var(--serif); color: var(--ink); } .method li.on small { font: .95rem system-ui, sans-serif; color: var(--muted); margin-bottom: .3rem; }
+.bar { display: flex; gap: .6rem; align-items: center; justify-content: center; padding-top: .8rem; } .bar > button { min-height: 3.5rem; font-size: 1.15rem; flex: 1; } .bar p { flex: 1; text-align: center; margin: 0; color: var(--muted); }
+.bar > button.hints { display: none; } /* the key hints have their own space in the bar, so they never cover text */
+kbd { font: 600 .9rem system-ui, sans-serif; color: var(--ink); background: var(--soft); border-radius: 8px; padding: .15rem .55rem; }
+@media (min-width: 700px) and (hover: hover) and (pointer: fine) {
+  .bar > button.hints { display: flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: center; gap: .3rem .9rem; align-items: center; min-height: 3rem; padding: .4rem 1.1rem; background: var(--paper); box-shadow: var(--shadow); font-size: .9rem; font-weight: 400; color: var(--muted); }
+  .hints span { white-space: nowrap; } .hints kbd { margin-right: .25rem; } .bar p { flex: none; }
+}
+@media (max-width: 1023px) { .hints .wide { display: none; } }
+.cooking .ed { grid-template-columns: 4.6rem 4rem minmax(0, 1fr); margin: 0 0 .9rem; } .cooking .ed.step { grid-template-columns: 1fr; }
+.cooking .ed input { padding: .5rem .8rem; width: 100%; } .cooking .ed > span { grid-column: 1 / -1; display: flex; gap: .3rem; justify-content: flex-end; }
+.cooking > .err:empty { display: none; } .cooking > .err { text-align: center; margin-top: .4rem; }
+@media (min-width: 700px) { .panels:has(.ed) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 699px) {
+  .head button { padding: .5rem .8rem; font-size: .95rem; } .head > div { flex-basis: 6rem; }
+  main:has(> .cooking) { padding: .6rem .7rem calc(.6rem + env(safe-area-inset-bottom)); }
+  .swap { display: flex; } .panels { grid-template-columns: minmax(0, 1fr); } .panels[data-tab=ings] .method, .panels[data-tab=steps] .ings { display: none; }
+  .head h1 { font-size: 1.25rem; } .method li.on button { font-size: 1.5rem; } .bar p { flex: none; font-size: .9rem; }
+}
+dialog { background: var(--paper); color: var(--ink); border: 0; border-radius: 22px; box-shadow: var(--shadow); padding: 1.4rem; width: min(30rem, calc(100vw - 2rem)); max-height: 88dvh; overflow-y: auto; } dialog::backdrop { background: rgba(20,14,8,.5); }
+dialog h2 { margin-top: 0; } dialog label:not(.pick) { display: block; margin: .9rem 0; } dialog label:not(.pick) input { display: block; width: 100%; margin-top: .2rem; }
+.pick { display: flex; gap: .7rem; align-items: center; padding: .7rem .9rem; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--ring); cursor: pointer; } .pick:has(:checked) { box-shadow: inset 0 0 0 2px var(--accent); }
+.pick small { display: block; color: var(--muted); line-height: 1.35; } .pick input { accent-color: var(--accent); }
+dl > div { display: grid; grid-template-columns: 4.5rem 1fr; gap: 1rem; margin: .6rem 0; } dd { margin: 0; }
+.acts { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; margin-top: 1.2rem; }
 .list li { list-style: none; } .list label { display: flex; gap: .6rem; align-items: center; padding: .3rem 0; } .list .done { text-decoration: line-through; color: var(--muted); } .list ul { padding: 0; }
 /* Sign-in: frosted card over the tabletop picture, kept narrow so fields don't stretch on desktop */
 main.login { max-width: none; min-height: 100vh; min-height: 100dvh; display: grid; align-items: center; padding: 2rem 1rem; background: #2a1e16 url(/table.svg) center / cover no-repeat; }

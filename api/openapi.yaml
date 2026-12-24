@@ -342,7 +342,7 @@ paths:
     parameters:
       - { name: id1, in: path, required: true, schema: { type: integer } }
     post:
-      summary: "Start a Branch."
+      summary: "Start a Branch. Optional versionId (a Main line Version to start from), and content with note, saved as its second Version (content needs both)."
       tags: [Cook]
       security: [{ session: [] }]
       requestBody: { content: { application/json: { schema: { type: object } } } }
@@ -383,7 +383,7 @@ paths:
     parameters:
       - { name: id1, in: path, required: true, schema: { type: integer } }
     post:
-      summary: "Fork a Recipe."
+      summary: "Fork a Recipe. Optional versionId (the Version to copy, from any line), and content with note, saved as the Fork's second Version (content needs both)."
       tags: [Cook]
       security: [{ session: [] }]
       requestBody: { content: { application/json: { schema: { type: object } } } }
@@ -813,7 +813,7 @@ paths:
     parameters:
       - { name: id1, in: path, required: true, schema: { type: integer } }
     post:
-      summary: "Start a Branch."
+      summary: "Start a Branch. Optional versionId (a Main line Version to start from), and content with note, saved as its second Version (content needs both)."
       tags: [Token]
       security: [{ bearer: [] }]
       x-token-scope: [recipes:change]
@@ -825,7 +825,7 @@ paths:
     parameters:
       - { name: id1, in: path, required: true, schema: { type: integer } }
     post:
-      summary: "Fork a Recipe."
+      summary: "Fork a Recipe. Optional versionId (the Version to copy, from any line), and content with note, saved as the Fork's second Version (content needs both)."
       tags: [Token]
       security: [{ bearer: [] }]
       x-token-scope: [recipes:change]

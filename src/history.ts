@@ -70,13 +70,16 @@ export function line(db: DatabaseSync, recipeId: number, raw: unknown, forWrite 
 export const branches = (db: DatabaseSync, recipeId: number) =>
   db.prepare('SELECT id, name, merged FROM branches WHERE recipe_id = ?').all(recipeId) as { id: number; name: string; merged: number }[];
 
-// Starts a Branch from the Main line's newest Version and saves its first Version.
-export function startBranch(db: DatabaseSync, recipeId: number, name: unknown, authorId: number) {
+// Starts a Branch from a Main line Version (the newest unless one is named) and saves its first Version,
+// then `change` on top of it, all or nothing.
+export function startBranch(db: DatabaseSync, recipeId: number, name: unknown, authorId: number, versionId?: unknown, change?: { content: Content; note: string }) {
   const n = text(name, LIMIT.name, 'branch name');
-  const main = head(db, recipeId);
+  const main = versionId == null ? head(db, recipeId) : get(db, recipeId, versionId);
+  if (main.branchId !== null) throw bad('a branch starts from a Main line version');
   return tx(db, () => {
     const id = Number(db.prepare('INSERT INTO branches (recipe_id, name, base_version_id) VALUES (?, ?, ?)').run(recipeId, n, main.id).lastInsertRowid);
     save(db, { recipeId, branchId: id, content: main.content, note: 'Branch started', authorId, parent1: main.id });
+    if (change) save(db, { recipeId, branchId: id, ...change, authorId });
     return id;
   });
 }

@@ -1,5 +1,5 @@
 // The shapes the api sends, as far as the screens use them.
-export type Ingredient = { id: string; item: string; qty?: number | null; unit?: string | null; text?: string };
+export type Ingredient = { id: string; item: string; qty?: number | null; unit?: string | null; text?: string | null };
 export type Step = { id: string; text: string };
 export type Content = { title: string; ingredients: Ingredient[]; steps: Step[]; prepMinutes: number | null; cookMinutes: number | null; servings: number; notes: string };
 export type Me = { id: number; name: string; email?: string | null; role: 'admin' | 'cook'; theme: 'system' | 'light' | 'dark'; hasPassword: boolean; oidc: { configured: boolean; label?: string; linked?: { email?: string; name?: string; lastLogin: string } | null } };

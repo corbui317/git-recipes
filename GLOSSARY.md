@@ -31,7 +31,7 @@ One numbered instruction in a **Recipe**'s method.
 _Avoid_: Direction, instruction
 
 **Cook mode**:
-A view of a **Recipe** for cooking it: one **Step** at a time in large text, **Ingredients** that can be ticked off, and a screen that stays awake. Changes nothing in the **Recipe**.
+A view of a **Recipe** for cooking it: all **Steps** listed with one current and in large text, **Steps** and **Ingredients** ticked off, and a screen that stays awake. What a **Cook** changes while cooking is saved only as a **Fork**, a **Branch** or a new **Version** of one; it never changes the **Main line**.
 _Avoid_: Kitchen mode, cooking view
 
 **Cook log**:
