@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { round2 } from '../lib/format';
+import { amount } from '../lib/format';
 import { useAct, useLoad } from '../hooks';
 import { Msg, Waiting } from '../Shell';
 
@@ -21,7 +21,7 @@ export function Shopping() {
         {s.lines.map((l) => (
           <li key={l.id}><label className={l.ticked ? 'done' : ''}>
             <input type="checkbox" checked={l.ticked} onChange={(e) => run(() => api('PATCH', `/shopping/lines/${l.id}`, { ticked: e.target.checked }))} />
-            {' '}{l.extra ? l.item : `${l.qty != null ? round2(l.qty) + (l.unit ? ' ' + l.unit : '') : l.text} ${l.item}`}</label></li>
+            {' '}{l.extra ? l.item : `${amount(l)} ${l.item}`}</label></li>
         ))}
         {!s.lines.length && <li className="muted">Nothing on your list.</li>}
       </ul></div>

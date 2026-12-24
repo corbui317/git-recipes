@@ -69,8 +69,11 @@ test('a change made while cooking is saved as a branch, then changed again, and 
   await page.getByRole('button', { name: 'Carry on' }).click();
   await expect(page.getByLabel('Amount').first()).toHaveValue('5');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+  await page.keyboard.press('Enter'); // keeps the change
+  await expect(page.getByLabel('Amount').first()).toHaveValue('5');
   await page.getByRole('button', { name: 'Save…' }).click();
+  await expect(page.getByRole('button', { name: 'Save and carry on' })).toBeFocused();
   await expect(page.getByRole('radio', { name: /Save as a branch/ })).toBeChecked();
   await page.getByRole('button', { name: 'Save and carry on' }).click();
   await expect(page.getByText(/Branch: Cooked/)).toBeVisible();
@@ -136,4 +139,25 @@ test("someone else's recipe is forked mid-cook, on a phone with tabs", async ({ 
   await bob.getByRole('button', { name: 'Carry on' }).click();
   await expect(bob.getByText('Your fork: Bob pancakes')).toBeVisible();
   await phone.close();
+});
+
+test('removing the current Step keeps your position; with no Steps a phone opens on Ingredients', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 375, height: 700 });
+  const id = await makeRecipe(page, 'Short pancakes');
+  await cook(page, id, '3');
+  await page.getByRole('button', { name: 'Next →' }).click();
+  await page.getByRole('button', { name: 'Fork or branch' }).click();
+  await page.getByRole('button', { name: 'Remove' }).nth(1).click(); // Rest, the current Step (the Ingredients tab is hidden)
+  await page.getByRole('button', { name: 'Save…' }).click();
+  await page.getByRole('button', { name: 'Save and carry on' }).click();
+  await expect(current(page)).toContainText('Fry.');
+
+  const res = await page.request.post('/api/recipes', { headers: same, data: { title: 'No steps', servings: 1, ingredients: [{ item: 'ice' }], steps: [] } });
+  await page.goto(`/#/cook/${(await res.json()).id}`);
+  await page.getByRole('button', { name: 'Start cooking' }).click();
+  await expect(page.getByRole('checkbox', { name: 'ice' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Carry on' }).click();
+  await expect(page.getByRole('checkbox', { name: 'ice' })).toBeVisible();
 });

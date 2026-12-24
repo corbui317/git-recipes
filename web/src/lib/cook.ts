@@ -23,6 +23,18 @@ export function tick(steps: Step[], m: Marks, id: string, on: boolean): Marks {
   return { ticks, current: to?.id ?? m.current };
 }
 
+// The current Step after a save: itself, or if it was removed the one now in its position (the last one if that is gone).
+export const keptStep = (was: Step[], now: Step[], current: string | null) =>
+  (now.find((s) => s.id === current) ?? now[Math.min(at(was, current), now.length - 1)])?.id ?? null;
+
+// Where a change may be saved. `mine`: already saved during this cook. The first is preselected.
+export type Kind = 'same' | 'branch' | 'fork';
+export function saveKinds(o: { mine: boolean; canEdit: boolean; onBranch: boolean; merged: boolean }): Kind[] {
+  if (!o.canEdit || o.merged) return ['fork'];
+  if (o.mine) return ['same'];
+  return [o.onBranch ? 'same' : 'branch', 'fork'];
+}
+
 // The place kept on the device, one per Cook, Recipe and line.
 export type Place = Marks & { versionId: number; servings: number; draft: Draft | null; mine: boolean };
 const HOURS_12 = 12 * 3600e3;

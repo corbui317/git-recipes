@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { back, changedContent, clearPlace, draftOf, hasChanges, loadPlace, next, placeKey, savePlace, tick, type Draft, type Marks, type Place } from '../lib/cook';
+import { back, changedContent, clearPlace, draftOf, hasChanges, keptStep, loadPlace, next, placeKey, saveKinds, savePlace, tick, type Draft, type Kind, type Marks, type Place } from '../lib/cook';
 import { amount, today } from '../lib/format';
 import { loadFailed, useAct, useLoad } from '../hooks';
 import { useStore } from '../store';
@@ -11,7 +11,6 @@ import type { Content, RecipeFull, Version } from '../lib/types';
 
 // `key` is the line being cooked; `from` is the one it was saved from, so the screen stays up while the address changes.
 type Session = Place & { key: string; from?: string; recipeId: string; branch: number | null; saved: Content; shown: Content; canEdit: boolean; branchName?: string };
-type Kind = 'same' | 'branch' | 'fork';
 type Ask = { is: 'keys' } | { is: 'toss' } | { is: 'save'; kinds: Kind[]; branchName?: string };
 
 const placeOf = ({ versionId, servings, ticks, current, draft, mine }: Session): Place => ({ versionId, servings, ticks, current, draft, mine });
@@ -20,7 +19,8 @@ const lineQuery = (branch: number | null, more: Record<string, string> = {}) => 
 export function Cook() {
   const id = useParams().id!, [q] = useSearchParams(), nav = useNavigate();
   const branch = Number(q.get('branch')) || null;
-  const key = placeKey(useStore((s) => s.me)!.id, id, branch);
+  const cookId = useStore((s) => s.me)!.id;
+  const key = placeKey(cookId, id, branch);
   const [s, setSession] = useState<Session>();
   const live = s && (s.key === key || s.from === key) ? s : undefined;
 
@@ -60,6 +60,7 @@ export function Cook() {
       api<Version>('GET', `${at}?servings=${place.servings}`),
     ]);
     const steps = shown.content.steps;
+    if (!steps.length) setTab('ings'); // else a phone opens on an empty tab
     setSession({
       ...place, key: lineKey, from, recipeId, branch: line, saved: saved.content, shown: shown.content,
       current: steps.some((x) => x.id === place.current) ? place.current : steps[0]?.id ?? null,
@@ -104,7 +105,8 @@ export function Cook() {
   const leave = () => nav(`/recipe/${live!.recipeId}?${lineQuery(live!.branch, { servings: String(live!.servings) })}`);
   const finish = () => { clearPlace(live!.key); leave(); };
 
-  useEffect(() => {
+  // layout effect: listening from the moment the screen shows, so an early key isn't lost
+  useLayoutEffect(() => {
     if (!cooking) return;
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
@@ -193,7 +195,7 @@ export function Cook() {
     if (!hasChanges(live.saved, c, draft!)) throw new Error('You haven’t changed anything yet.');
     const info = await api<RecipeFull>('GET', `/recipes/${live.recipeId}?${lineQuery(live.branch)}`).catch((e) => { throw new Error(loadFailed(e)); });
     const merged = !!info.branches.find((b) => b.id === live.branch)?.merged;
-    const kinds: Kind[] = live.mine && !merged ? ['same'] : !info.canEdit || merged ? ['fork'] : [live.branch ? 'same' : 'branch', 'fork'];
+    const kinds = saveKinds({ mine: live.mine, canEdit: info.canEdit, onBranch: !!live.branch, merged });
     setAsk({ is: 'save', kinds, branchName: live.branchName });
   });
 
@@ -212,8 +214,8 @@ export function Cook() {
         .catch((e) => { if (e.status === 409 && e.data.newestVersionId) setNewestId(e.data.newestVersionId); throw e; })).versionId;
     }
     // Saved. Move the place to where the change went, then carry on cooking it.
-    const lineKey = key.replace(/[^:]+:[^:]+$/, `${recipeId}:${line ?? 'main'}`);
-    const place: Place = { ...placeOf(live), versionId, draft: null, mine: true };
+    const lineKey = placeKey(cookId, recipeId, line);
+    const place: Place = { ...placeOf(live), current: keptStep(c.steps, content.steps, live.current), versionId, draft: null, mine: true };
     if (lineKey !== live.key) clearPlace(live.key);
     savePlace(lineKey, place);
     setNewestId(undefined);
@@ -278,7 +280,7 @@ export function Cook() {
           <>
             <h2>Throw away your changes?</h2>
             <p>They haven’t been saved.</p>
-            <div className="acts"><button onClick={() => { setDraft(null); close(); }}>Throw away</button><button className="primary" autoFocus onClick={close}>Keep editing</button></div>
+            <div className="acts"><button onClick={() => { setDraft(null); close(); }}>Throw away</button><button className="primary" data-focus onClick={close}>Keep editing</button></div>
           </>
         ) : (
           <SaveForm ask={ask} title={c.title} saving={saving} again={!!newestId} msg={msg} close={close}
@@ -291,7 +293,8 @@ export function Cook() {
 
 function Dialog({ children, onClose }: { children: (close: () => void) => ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current!.showModal(); }, []);
+  // focus after opening: showModal() would otherwise take the first control, over React's autoFocus
+  useEffect(() => { ref.current!.showModal(); ref.current!.querySelector<HTMLElement>('[data-focus]')?.focus(); }, []);
   return <dialog ref={ref} onClose={onClose}>{children(() => ref.current!.close())}</dialog>;
 }
 
@@ -318,7 +321,7 @@ function SaveForm({ ask, title, saving, again, msg, close, save }: {
       {kind !== 'same' && <label key={kind}>{kind === 'fork' ? 'Fork title' : 'Branch name'}<input name="name" required maxLength={kind === 'fork' ? 200 : 40} defaultValue={kind === 'fork' ? title : cooked} /></label>}
       <label>What did you change?<input name="note" maxLength={500} defaultValue="Changed while cooking" /></label>
       <Msg text={msg} />
-      <div className="acts"><button type="button" onClick={close}>Keep editing</button><button className="primary" autoFocus disabled={saving}>{again ? 'Save anyway' : 'Save and carry on'}</button></div>
+      <div className="acts"><button type="button" onClick={close}>Keep editing</button><button className="primary" data-focus disabled={saving}>{again ? 'Save anyway' : 'Save and carry on'}</button></div>
     </form>
   );
 }

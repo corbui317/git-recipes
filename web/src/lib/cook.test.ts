@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { back, changedContent, draftOf, hasChanges, loadPlace, next, placeKey, savePlace, tick, type Place } from './cook';
+import { back, changedContent, draftOf, hasChanges, keptStep, loadPlace, next, placeKey, saveKinds, savePlace, tick, type Place } from './cook';
 import type { Content } from './types';
 
 const steps = [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }, { id: 'c', text: 'C' }];
@@ -17,6 +17,24 @@ test('ticking by hand moves to the next unticked Step; unticking and Ingredients
   expect(tick(steps, { ticks: ['a', 'b'], current: 'b' }, 'c', true).current).toBe('b');
   expect(tick(steps, { ticks: ['a'], current: 'b' }, 'a', false)).toEqual({ ticks: [], current: 'b' });
   expect(tick(steps, { ticks: [], current: 'b' }, 'flour', true)).toEqual({ ticks: ['flour'], current: 'b' });
+});
+
+test('a removed current Step keeps its position', () => {
+  const [a, b, c] = steps;
+  expect(keptStep(steps, [a, c], 'c')).toBe('c');
+  expect(keptStep(steps, [a, c], 'b')).toBe('c');
+  expect(keptStep(steps, [a, b], 'c')).toBe('b');
+  expect(keptStep(steps, [], 'a')).toBeNull();
+});
+test('where a change may be saved', () => {
+  const who = { mine: false, canEdit: true, onBranch: false, merged: false };
+  expect(saveKinds(who)).toEqual(['branch', 'fork']);
+  expect(saveKinds({ ...who, onBranch: true })).toEqual(['same', 'fork']);
+  expect(saveKinds({ ...who, onBranch: true, merged: true })).toEqual(['fork']);
+  expect(saveKinds({ ...who, mine: true })).toEqual(['same']);
+  expect(saveKinds({ ...who, mine: true, onBranch: true, merged: true })).toEqual(['fork']);
+  expect(saveKinds({ ...who, canEdit: false })).toEqual(['fork']);
+  expect(saveKinds({ ...who, mine: true, onBranch: true, canEdit: false })).toEqual(['fork']); // removed as Contributor mid-cook
 });
 
 const memory = () => {
