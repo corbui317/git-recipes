@@ -1,6 +1,8 @@
 import type { Change, Content, Ingredient } from './types';
 
-export const amount = (i: Pick<Ingredient, 'qty' | 'unit' | 'text'>) => (i.qty != null ? `${i.qty}${i.unit ? ' ' + i.unit : ''}` : i.text || '');
+// Amounts show at most 2 decimals; what is stored may hold more (an amount typed while cooking a scaled Recipe).
+export const round2 = (n: number) => Math.round(n * 100) / 100;
+export const amount = (i: Pick<Ingredient, 'qty' | 'unit' | 'text'>) => (i.qty != null ? `${round2(i.qty)}${i.unit ? ' ' + i.unit : ''}` : i.text || '');
 export const mins = (c: Pick<Content, 'prepMinutes' | 'cookMinutes' | 'servings'>) => `Prep ${c.prepMinutes ?? '–'} min · Cook ${c.cookMinutes ?? '–'} min · Serves ${c.servings}`;
 export const today = () => new Date().toLocaleDateString('en-CA');
 

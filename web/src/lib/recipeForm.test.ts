@@ -24,3 +24,9 @@ test('moveRow moves within bounds and ignores the ends', () => {
   expect(moveRow([1, 2, 3], 2, 0)).toEqual([3, 1, 2]);
   expect(moveRow([1, 2, 3], 0, -1)).toEqual([1, 2, 3]);
 });
+test('a long stored amount shows 2 decimals and is kept exactly until retyped', () => {
+  const row = ingRow({ id: 'q', qty: 0.6667, unit: 'cup', item: 'oats' });
+  expect(row.amt).toBe('0.67');
+  expect(toIngredient(row).qty).toBe(0.6667);
+  expect(toIngredient({ ...row, amt: '1' }).qty).toBe(1);
+});
