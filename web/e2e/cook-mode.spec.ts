@@ -83,13 +83,19 @@ test('a change made while cooking is saved as a branch, then changed again, and 
   await page.getByLabel('Step', { exact: true }).nth(2).fill('Fry gently.');
   await page.getByRole('button', { name: 'Save…' }).click();
   await expect(page.getByRole('radio')).toHaveCount(0);
+  // someone else saves to the Branch first: told who, then save anyway
+  const line = Number(new URL(page.url().replace('/#', '')).searchParams.get('branch'));
+  const theirs = (await (await page.request.get(`/api/recipes/${id}?branch=${line}`)).json()).content;
+  await page.request.put(`/api/recipes/${id}`, { headers: same, data: { content: theirs, note: 'theirs', branch: line } });
   await page.getByRole('button', { name: 'Save and carry on' }).click();
+  await expect(page.getByRole('dialog')).toContainText('amy saved a newer version');
+  await page.getByRole('button', { name: 'Save anyway' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   const branch = Number(new URL(page.url().replace('/#', '')).searchParams.get('branch'));
   const versions = await (await page.request.get(`/api/recipes/${id}/versions?branch=${branch}`)).json();
-  expect(versions).toHaveLength(3);
-  const changes = await (await page.request.get(`/api/recipes/${id}/compare?from=${versions[2].id}&to=${versions[1].id}`)).json();
+  expect(versions).toHaveLength(4);
+  const changes = await (await page.request.get(`/api/recipes/${id}/compare?from=${versions[3].id}&to=${versions[2].id}`)).json();
   expect(changes.changes).toHaveLength(1);
   expect(changes.changes[0].to.qty).toBe(3.75);
 
