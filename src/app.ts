@@ -10,6 +10,7 @@ import { adminRoutes } from './admin.ts';
 import { categoryRoutes } from './categories.ts';
 import { recipeRoutes } from './recipes.ts';
 import { coverRoutes } from './cover.ts';
+import { shareRoutes } from './share.ts';
 import { favouriteRoutes } from './favourites.ts';
 import { cookLogRoutes } from './cooklog.ts';
 import { shoppingRoutes } from './shopping.ts';
@@ -60,7 +61,7 @@ export function createApp(dbPath: string, net: Partial<Net> = {}, env: Record<st
   // Files made by an older version may be world-readable.
   for (const f of [dir, dataDir, dbPath]) try { chmodSync(f, f === dbPath ? 0o600 : 0o700); } catch {}
   for (const f of readdirSync(dataDir)) try { chmodSync(join(dataDir, f), 0o600); } catch {}
-  const routes: Route[] = [...authRoutes, ...adminRoutes, ...categoryRoutes, ...auditRoutes, ...recipeRoutes, ...coverRoutes, ...favouriteRoutes, ...cookLogRoutes, ...shoppingRoutes, ...importRoutes, ...oidcRoutes, ...tokenRoutes, ...passkeyRoutes];
+  const routes: Route[] = [...authRoutes, ...adminRoutes, ...categoryRoutes, ...auditRoutes, ...recipeRoutes, ...coverRoutes, ...shareRoutes, ...favouriteRoutes, ...cookLogRoutes, ...shoppingRoutes, ...importRoutes, ...oidcRoutes, ...tokenRoutes, ...passkeyRoutes];
   const netFull: Net = { fetch: globalThis.fetch, importFetch: net.fetch ?? guardedFetch, lookup: dnsLookup, ...net };
   const oidc = makeOidc(env, netFull);
   const secure = !!env.PUBLIC_URL?.startsWith('https://');

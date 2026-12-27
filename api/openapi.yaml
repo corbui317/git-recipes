@@ -429,6 +429,44 @@ paths:
       responses:
         '200': { description: OK }
         default: { $ref: '#/components/responses/Error' }
+  /api/recipes/{id1}/share:
+    parameters:
+      - { name: id1, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Turn on a Recipe's share link and get its token (Owner or Admin). A link already on is kept and answers 200."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '201': { description: Created }
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: "Turn off a Recipe's share link (Owner or Admin)."
+      tags: [Cook]
+      security: [{ session: [] }]
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/shared/{id1}:
+    parameters:
+      - { name: id1, in: path, required: true, schema: { type: string } }
+    get:
+      summary: "What a share link shows: content of the latest Main line Version, source and coverAt."
+      tags: [Cook]
+      security: []
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
+  /api/shared/{id1}/cover:
+    parameters:
+      - { name: id1, in: path, required: true, schema: { type: string } }
+    get:
+      summary: "The cover photo behind a share link."
+      tags: [Cook]
+      security: []
+      responses:
+        '200': { description: OK }
+        default: { $ref: '#/components/responses/Error' }
   /api/recipes/{id1}/cover:
     parameters:
       - { name: id1, in: path, required: true, schema: { type: integer } }

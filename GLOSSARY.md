@@ -50,6 +50,10 @@ _Avoid_: Bookmark, like, star
 The web page a **Recipe** was imported from. An imported **Recipe** is owned by the **Cook** who imported it, like one they wrote, and its **Source** is never a **Fork**'s **Original**.
 _Avoid_: Origin, upstream
 
+**Share link**:
+A web address that shows one **Recipe**, view-only, to anyone who has it, with no account. It follows the **Main line** and names no **Cook**. The **Owner** or an **Admin** turns it on and off; turning it on again makes a new address.
+_Avoid_: Public link, guest access
+
 ## People
 
 **Cook**:
